@@ -203,7 +203,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** None.
 
-**Gotchas:** Disallowed in `robots.ts`. No cart clearing here.
+**Gotchas:** `noindex` (layout.tsx), crawlable. No cart clearing here.
 
 ---
 
@@ -233,7 +233,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 - `POST /api/orders` (B2B order creation)
 - Next.js `/api/vat-lookup`
 
-**Gotchas:** Merges data from both business stores. On success, navigates to `/business/order-success` with session payload. Disallowed in `robots.ts`.
+**Gotchas:** Merges data from both business stores. On success, navigates to `/business/order-success` with session payload. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -265,7 +265,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 - `GET /api/orders?email=`
 - Next.js `/api/vat-lookup`
 
-**Gotchas:** Auth is client-side `localStorage` + cookie. Page loads when logged out but tabs require login. Disallowed in `robots.ts`.
+**Gotchas:** Auth is client-side `localStorage` + cookie. Page loads when logged out but tabs require login. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -295,7 +295,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** `POST /api/auth/register` → sends verification email
 
-**Gotchas:** Account is not active until email verified via `/verify-email`. Disallowed in `robots.ts`.
+**Gotchas:** Account is not active until email verified via `/verify-email`. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -309,7 +309,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** `GET /api/auth/verify-email?token=`
 
-**Gotchas:** Token expires per `VERIFICATION_EXPIRES_MINUTES`. Disallowed in `robots.ts`.
+**Gotchas:** Token expires per `VERIFICATION_EXPIRES_MINUTES`. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -612,7 +612,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** `POST /api/newsletter/unsubscribe`
 
-**Gotchas:** Token = HMAC pe email cu `USER_SESSION_SECRET` (schimbarea secretului invalidează linkurile vechi). Disallowed în `robots.ts`.
+**Gotchas:** Token = HMAC pe email cu `USER_SESSION_SECRET` (schimbarea secretului invalidează linkurile vechi). `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -626,7 +626,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** None.
 
-**Gotchas:** Disallowed in `robots.ts`. Not a real mobile app.
+**Gotchas:** `noindex` (layout.tsx), crawlable. Not a real mobile app.
 
 ---
 
@@ -641,7 +641,7 @@ These live in `boxmag4/app/api/` and run on the frontend server:
 | `/api/geocode` | GET | Address geocoding (Google/Nominatim) | Public |
 | `/api/vat-lookup` | GET/POST | VAT/VIES/ANAF company lookup | Public |
 
-**Also:** `app/sitemap.xml/route.ts` generates dynamic sitemap; `app/robots.ts` configures crawl rules.
+**Also:** `app/sitemap.xml/route.ts` generates dynamic sitemap; `app/robots.ts` blocks only `/admin/`. Private pages (account, checkout, registration, password reset, verify-email, order-summary, B2B order-success, newsletter unsubscribe, mobile-app-svg) stay out of Google via `buildMetadata({ noIndex: true })` in their `layout.tsx` — never add them to robots `Disallow`, or Google cannot read the `noindex`.
 
 ---
 
