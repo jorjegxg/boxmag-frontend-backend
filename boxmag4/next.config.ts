@@ -41,6 +41,24 @@ const nextConfig: NextConfig = {
     return [
       // The route was originally misspelled ("FETCO"); keep old links working.
       { source: "/boxesfetco", destination: "/boxesfefco", permanent: true },
+
+      // URLs from the previous site that Google still crawls (Search Console
+      // "Not found (404)"). Send them to their current equivalent so the old
+      // links stop counting as broken. Specific rules first: first match wins.
+      { source: "/home", destination: "/", permanent: true },
+      { source: "/privacy", destination: "/privacy-policy", permanent: true },
+      { source: "/:locale(en|en-gb)", destination: "/", permanent: true },
+      { source: "/:locale(en|en-gb)/home", destination: "/", permanent: true },
+      {
+        source: "/:locale(en|en-gb)/content/:slug",
+        destination: "/:slug",
+        permanent: true,
+      },
+      {
+        source: "/:locale(en|en-gb)/:path*",
+        destination: "/:path*",
+        permanent: true,
+      },
     ];
   },
   images: {
