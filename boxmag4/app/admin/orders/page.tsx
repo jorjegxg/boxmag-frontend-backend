@@ -20,6 +20,21 @@ import {
 } from "../components/admin-types";
 import { AdminBreadcrumb, SectionTitle } from "../components/admin-ui";
 
+function formatOrderDate(value: string): string {
+  return new Date(value).toLocaleDateString("ro-RO", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function formatOrderTime(value: string): string {
+  return new Date(value).toLocaleTimeString("ro-RO", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 const ORDERS_PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -236,6 +251,9 @@ export default function AdminOrdersPage() {
                         ID comandă
                       </th>
                       <th className="px-4 py-3 text-left font-semibold">
+                        Data
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold">
                         Client
                       </th>
                       <th className="px-4 py-3 text-left font-semibold">
@@ -261,21 +279,21 @@ export default function AdminOrdersPage() {
                   <tbody>
                     {isLoadingOrders ? (
                       <tr className="border-t border-gray-200">
-                        <td className="px-4 py-3 text-gray-500" colSpan={8}>
+                        <td className="px-4 py-3 text-gray-500" colSpan={9}>
                           Se încarcă comenzile...
                         </td>
                       </tr>
                     ) : null}
                     {!isLoadingOrders && ordersError ? (
                       <tr className="border-t border-gray-200">
-                        <td className="px-4 py-3 text-red-600" colSpan={8}>
+                        <td className="px-4 py-3 text-red-600" colSpan={9}>
                           Eroare la încărcarea comenzilor: {ordersError}
                         </td>
                       </tr>
                     ) : null}
                     {!isLoadingOrders && !ordersError && orders.length === 0 ? (
                       <tr className="border-t border-gray-200">
-                        <td className="px-4 py-3 text-gray-500" colSpan={8}>
+                        <td className="px-4 py-3 text-gray-500" colSpan={9}>
                           {hasFilters
                             ? "Nicio comandă nu corespunde filtrelor."
                             : "Nu există comenzi."}
@@ -299,6 +317,12 @@ export default function AdminOrdersPage() {
                               >
                                 {order.orderNumber}
                               </Link>
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <div>{formatOrderDate(order.createdAt)}</div>
+                              <div className="text-xs text-gray-500">
+                                {formatOrderTime(order.createdAt)}
+                              </div>
                             </td>
                             <td className="px-4 py-3">{order.customerName}</td>
                             <td className="px-4 py-3">{order.companyName}</td>
