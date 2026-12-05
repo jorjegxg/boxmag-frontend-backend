@@ -998,4 +998,112 @@ describe("orders routes", () => {
 
     expect(response.status).toBe(404);
   });
+
+  it("filters the admin list by archive state only when archived is passed", async () => {
+    const adminCookie = await adminCookieHeader();
+
+    await request(app).get("/api/orders").set("Cookie", adminCookie);
+    expect(String(queryMock.mock.calls[0]?.[0])).not.toContain("archived_at IS");
+
+    queryMock.mockClear();
+    await request(app)
+      .get("/api/orders")
+      .query({ archived: "false" })
+      .set("Cookie", adminCookie);
+    expect(String(queryMock.mock.calls[0]?.[0])).toContain("o.archived_at IS NULL");
+
+    queryMock.mockClear();
+    await request(app)
+      .get("/api/orders")
+      .query({ archived: "true" })
+      .set("Cookie", adminCookie);
+    expect(String(queryMock.mock.calls[0]?.[0])).toContain("o.archived_at IS NOT NULL");
+  });
+
+  it("returns archivedAt in the order list", async () => {
+    queryMock.mockResolvedValueOnce([
+      [
+        {
+          id: 7,
+          box_type_name: "Box",
+          size_type: "standard",
+          quantity: 100,
+          status: "new",
+          archived_at: "2026-12-05T10:00:00.000Z",
+          created_at: "2026-12-01T10:00:00.000Z",
+        },
+      ],
+    ]);
+
+    const response = await request(app)
+      .get("/api/orders")
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].archivedAt).toBe("2026-12-05T10:00:00.000Z");
+  });
+
+  it("rejects archiving without admin auth", async () => {
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .send({ archived: true });
+
+    expect(response.status).toBe(401);
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an archive payload that is not a boolean", async () => {
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: "yes" });
+
+    expect(response.status).toBe(400);
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("archives an order without touching status or payment", async () => {
+    executeMock.mockResolvedValueOnce([{ affectedRows: 1 }]);
+    queryMock.mockResolvedValueOnce([[{ archived_at: "2026-12-05T10:00:00.000Z" }]]);
+
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: true });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({
+      id: 12,
+      archivedAt: "2026-12-05T10:00:00.000Z",
+    });
+    const [sql, params] = executeMock.mock.calls[0] ?? [];
+    expect(String(sql)).toContain("archived_at = COALESCE(archived_at, CURRENT_TIMESTAMP)");
+    expect(String(sql)).not.toMatch(/status/);
+    expect(params).toEqual([12]);
+  });
+
+  it("restores an archived order", async () => {
+    executeMock.mockResolvedValueOnce([{ affectedRows: 1 }]);
+    queryMock.mockResolvedValueOnce([[{ archived_at: null }]]);
+
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: false });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ id: 12, archivedAt: null });
+    expect(String(executeMock.mock.calls[0]?.[0])).toContain("archived_at = NULL");
+  });
+
+  it("returns 404 when archiving a missing order", async () => {
+    executeMock.mockResolvedValueOnce([{ affectedRows: 0 }]);
+
+    const response = await request(app)
+      .patch("/api/orders/999/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: true });
+
+    expect(response.status).toBe(404);
+  });
 });

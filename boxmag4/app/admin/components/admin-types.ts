@@ -1,3 +1,6 @@
+/** `?view=` value for the archived tab on /admin/orders. */
+export const ARCHIVED_ORDERS_VIEW = "arhivate";
+
 export type AdminOrder = {
   id: number;
   orderNumber: string;
@@ -17,6 +20,7 @@ export type AdminOrder = {
   stripeSessionId: string | null;
   offerSentAt: string | null;
   offerSentFrom: string | null;
+  archivedAt: string | null;
   email: string;
   phone: string;
   city: string;

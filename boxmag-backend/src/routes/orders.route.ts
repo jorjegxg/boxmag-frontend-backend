@@ -189,6 +189,7 @@ type OrderListRow = RowDataPacket & {
   offer_sent_at: string | null;
   offer_sent_from: string | null;
   currency: string | null;
+  archived_at?: string | null;
   created_at: string;
   first_name: string;
   surname: string;
@@ -318,7 +319,7 @@ async function loadOrderRowById(
             o.message, o.items_json, o.status,
             o.payment_status, o.total_amount_cents, o.subtotal_cents,
             o.vat_percent, o.vat_cents, o.shipping_cents, o.shipping_method,
-            o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.created_at,
+            o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.archived_at, o.created_at,
             c.first_name, c.surname, c.company_name, c.vat_number, c.email, c.phone,
             c.address, c.postcode, c.city, c.country,
             c.create_account, c.consent_phone, c.consent_email
@@ -369,7 +370,9 @@ type OrderListFilters = { whereSql: string; params: unknown[] };
 
 /**
  * Optional filters: `email` (scope), `q` (order number / name / company /
- * email), `status`, `paymentStatus`, `includeAbandoned=true`.
+ * email), `status`, `paymentStatus`, `includeAbandoned=true`,
+ * `archived=true|false` (admin archive tab; omitted = no archive filter, so
+ * the customer's own list is never affected).
  */
 function buildOrderListFilters(
   query: Record<string, unknown>,
@@ -386,6 +389,13 @@ function buildOrderListFilters(
 
   if (readQueryString(query.includeAbandoned) !== "true") {
     clauses.push(`NOT ${ABANDONED_CHECKOUT_SQL}`);
+  }
+
+  const archived = readQueryString(query.archived);
+  if (archived === "true") {
+    clauses.push("o.archived_at IS NOT NULL");
+  } else if (archived === "false") {
+    clauses.push("o.archived_at IS NULL");
   }
 
   const status = readQueryString(query.status);
@@ -432,7 +442,7 @@ ordersRouter.get("/", requireAdminOrUserEmail, async (req, res) => {
               o.message, o.items_json, o.status,
               o.payment_status, o.stripe_session_id, o.total_amount_cents, o.subtotal_cents,
               o.vat_percent, o.vat_cents, o.shipping_cents, o.shipping_method,
-              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.created_at,
+              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.archived_at, o.created_at,
               c.first_name, c.surname, c.company_name, c.email, c.phone, c.city, c.country
        FROM orders o
        LEFT JOIN contacts c ON c.order_id = o.id
@@ -488,6 +498,7 @@ ordersRouter.get("/", requireAdminOrUserEmail, async (req, res) => {
         stripeSessionId: row.stripe_session_id ?? null,
         offerSentAt: row.offer_sent_at ?? null,
         offerSentFrom: row.offer_sent_from ?? null,
+        archivedAt: row.archived_at ?? null,
         status: row.status,
         email: row.email,
         phone: row.phone,
@@ -761,7 +772,7 @@ ordersRouter.get("/:orderId", requireAdminOrUserEmail, async (req, res) => {
               o.message, o.items_json, o.status,
               o.payment_status, o.stripe_session_id, o.total_amount_cents, o.subtotal_cents,
               o.vat_percent, o.vat_cents, o.shipping_cents, o.shipping_method,
-              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.created_at,
+              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.archived_at, o.created_at,
               c.first_name, c.surname, c.company_name, c.vat_number, c.email, c.phone,
               c.address, c.postcode, c.city, c.country
        FROM orders o
@@ -839,6 +850,7 @@ ordersRouter.get("/:orderId", requireAdminOrUserEmail, async (req, res) => {
         createdAt: row.created_at,
         offerSentAt: row.offer_sent_at ?? null,
         offerSentFrom: row.offer_sent_from ?? null,
+        archivedAt: row.archived_at ?? null,
         offers: offerRows.map((offer) => ({
           id: offer.id,
           fromKey: offer.from_key,
@@ -1223,6 +1235,55 @@ ordersRouter.patch("/:orderId/status", requireAdmin, async (req, res) => {
     res.status(500).json({
       ok: false,
       message: "Failed to update order status",
+    });
+  }
+});
+
+/** Admin-only archive toggle. Does not touch status or payment_status. */
+ordersRouter.patch("/:orderId/archive", requireAdmin, async (req, res) => {
+  const orderId = Number(req.params.orderId);
+  const archived = (req.body ?? {}).archived;
+
+  if (!Number.isInteger(orderId) || orderId <= 0 || typeof archived !== "boolean") {
+    res.status(400).json({
+      ok: false,
+      message: "Invalid order archive payload",
+    });
+    return;
+  }
+
+  try {
+    const [result] = await mysqlPool.execute<ResultSetHeader>(
+      archived
+        ? `UPDATE orders SET archived_at = COALESCE(archived_at, CURRENT_TIMESTAMP) WHERE id = ?`
+        : `UPDATE orders SET archived_at = NULL WHERE id = ?`,
+      [orderId],
+    );
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({
+        ok: false,
+        message: "Order not found",
+      });
+      return;
+    }
+
+    const [rows] = await mysqlPool.query<
+      Array<RowDataPacket & { archived_at: string | null }>
+    >(`SELECT archived_at FROM orders WHERE id = ? LIMIT 1`, [orderId]);
+
+    res.json({
+      ok: true,
+      data: {
+        id: orderId,
+        archivedAt: rows[0]?.archived_at ?? null,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to update order archive state", error);
+    res.status(500).json({
+      ok: false,
+      message: "Failed to update order archive state",
     });
   }
 });

@@ -471,13 +471,13 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Purpose:** Listă comenzi cu status și paginare server-side.
 
-**What to expect:** Căutare (ORD-xxxx / nume / companie / email), filtre status + plată, toggle „Arată plățile abandonate”; click pe rând → detaliu.
+**What to expect:** Taburi „Active” / „Arhivate” (`?view=arhivate`); căutare (ORD-xxxx / nume / companie / email), filtre status + plată, toggle „Arată plățile abandonate”; buton Arhivează / Restaurează pe fiecare rând; click pe rând → detaliu.
 
 **Key files:** `boxmag4/app/admin/orders/page.tsx`, `admin-ro.ts`
 
-**Backend/API:** `GET /api/orders?page&pageSize&q&status&paymentStatus&includeAbandoned`, `PATCH /api/orders/:id/status`
+**Backend/API:** `GET /api/orders?page&pageSize&q&status&paymentStatus&includeAbandoned&archived`, `PATCH /api/orders/:id/status`, `PATCH /api/orders/:id/archive`
 
-**Gotchas:** Back-linkurile din detaliu duc aici, nu pe hub.
+**Gotchas:** Back-linkurile din detaliu duc aici, nu pe hub (pe tabul „Arhivate” dacă comanda e arhivată). Arhivarea e doar pentru admin; clientul își vede în continuare comanda.
 
 ---
 
@@ -566,7 +566,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 ### `/admin/orders/[id]` — Admin order detail
 
-**Purpose:** View and manage a single order: status, payment, send offer email, download attachment.
+**Purpose:** View and manage a single order: status, payment, send offer email, download attachment, archive / restore.
 
 **What to expect:** Full order detail with admin actions. Romanian labels.
 
@@ -674,6 +674,7 @@ Rate-limited via `authRateLimiter` in `app.ts`.
 - `POST /` — Public B2B order creation (`orderCreateRateLimiter`, 10 / 15 min per IP, mounted in `app.ts` before the JSON parser)
 - `GET /:orderId`, `GET /:orderId/attachment` — Admin or email-scoped
 - `PATCH /:orderId/status`, `PATCH /:orderId/payment-status` — Admin
+- `PATCH /:orderId/archive` — Admin; `{ archived: boolean }` sets/clears `archived_at` (status untouched). List filter `?archived=true|false` is opt-in
 - `POST /:orderId/send-offer`, `GET /offer-senders` — Admin
 
 ### `/api/payments` (`payments.route.ts`)

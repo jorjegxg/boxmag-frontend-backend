@@ -150,12 +150,14 @@ CREATE TABLE IF NOT EXISTS orders (
   offer_sent_at TIMESTAMP NULL,
   offer_sent_from VARCHAR(255) NULL,
   currency VARCHAR(10) NULL,
+  archived_at TIMESTAMP NULL DEFAULT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_orders_user
     FOREIGN KEY (user_id) REFERENCES users(id)
     ON DELETE SET NULL,
-  INDEX idx_orders_stripe_session_id (stripe_session_id)
+  INDEX idx_orders_stripe_session_id (stripe_session_id),
+  INDEX idx_orders_archived_at (archived_at)
 );
 
 CREATE TABLE IF NOT EXISTS addresses (

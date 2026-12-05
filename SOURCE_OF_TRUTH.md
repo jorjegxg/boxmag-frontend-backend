@@ -39,6 +39,7 @@ Schimbare de comportament = update SoT + test pe nivelul potrivit.
 | ID | Regulă | Cod |
 |----|--------|-----|
 | `INV-ORDER-STATUS` | Valori permise: `new`, `in progress`, `completed`. | `orders.route.ts` |
+| `INV-ORDER-ARCHIVE` | Arhivarea comenzii = doar admin (`PATCH /api/orders/:id/archive`, body `{ archived: boolean }`), setează/golește `orders.archived_at`; **nu** atinge `status` / `payment_status`. `GET /api/orders` filtrează doar cu `archived=true|false` (opt-in); fără parametru nu filtrează, deci lista clientului din `/account` include și comenzile arhivate. Admin: tab „Active” / „Arhivate” (`/admin/orders?view=arhivate`) + buton Arhivează / Restaurează în listă și în detaliu. | `orders.route.ts`, `admin/orders/page.tsx`, `admin/orders/[id]/page.tsx` |
 | `INV-GUEST-LINK` | La verify-email / login reușit, comenzile guest cu același email se leagă de user. B2C checkout **și** B2B `POST /api/orders` setează `user_id` doar dacă cookie sesiune + email match (nu pe existența email-ului în DB; `accountEmail` din body e ignorat). | `auth.route.ts`, `link-guest-orders.ts`, `payments.route.ts`, `orders.route.ts` |
 
 ### Auth
@@ -152,6 +153,7 @@ Legendă: **OK** = există assert; **TODO** = de adăugat; **—** = neaplicabil
 | `INV-STRIPE-LOCK` | OK `orders` | — | OK `admin-orders` | — |
 | `INV-PAY-STATUS` | OK `orders` | — | — | — |
 | `INV-ORDER-STATUS` | OK `orders` | — | OK `admin-orders` | — |
+| `INV-ORDER-ARCHIVE` | OK `orders` (filtru opt-in, 401/400/404, fără status) | — | — | — |
 | `INV-GUEST-LINK` | OK `auth`, `link-guest-orders`, `payments`, `orders` | — | OK `checkout-guest-create-account`, `b2b-order-success` | — |
 | `INV-AUTH-ADMIN` | OK `require-admin` (`x-admin-token`, 503), `session-tokens` | OK `admin-auth` (HMAC vector, logout) | OK `admin-login` (+ logout) | — |
 | `INV-AUTH-USER` | OK `auth` login/logout/profile, `session-tokens` | — | OK `login`, `account` | — |

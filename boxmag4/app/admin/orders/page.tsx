@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ORDER_STATUS_LABELS,
   ORDER_STATUS_OPTIONS,
@@ -15,6 +15,7 @@ import {
   type OrderStatusValue,
 } from "../admin-ro";
 import {
+  ARCHIVED_ORDERS_VIEW,
   type AdminOrder,
   getBackendBaseUrl,
 } from "../components/admin-types";
@@ -39,7 +40,17 @@ const ORDERS_PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
 export default function AdminOrdersPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminOrdersPageContent />
+    </Suspense>
+  );
+}
+
+function AdminOrdersPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const showArchived = searchParams.get("view") === ARCHIVED_ORDERS_VIEW;
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
@@ -51,6 +62,7 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
   const [includeAbandoned, setIncludeAbandoned] = useState(false);
+  const [archivingOrderId, setArchivingOrderId] = useState<number | null>(null);
 
   const backendBaseUrl = useMemo(() => getBackendBaseUrl(), []);
 
@@ -79,6 +91,7 @@ export default function AdminOrdersPage() {
         if (statusFilter) params.set("status", statusFilter);
         if (paymentFilter) params.set("paymentStatus", paymentFilter);
         if (includeAbandoned) params.set("includeAbandoned", "true");
+        params.set("archived", showArchived ? "true" : "false");
 
         const response = await fetch(`${backendBaseUrl}/api/orders?${params}`, {
           credentials: "include",
@@ -115,7 +128,61 @@ export default function AdminOrdersPage() {
 
     void loadOrders();
     return () => controller.abort();
-  }, [backendBaseUrl, ordersPage, search, statusFilter, paymentFilter, includeAbandoned]);
+  }, [
+    backendBaseUrl,
+    ordersPage,
+    search,
+    statusFilter,
+    paymentFilter,
+    includeAbandoned,
+    showArchived,
+  ]);
+
+  const switchView = (archived: boolean) => {
+    if (archived === showArchived) return;
+    setOrdersPage(1);
+    router.replace(
+      archived ? `/admin/orders?view=${ARCHIVED_ORDERS_VIEW}` : "/admin/orders",
+      { scroll: false },
+    );
+  };
+
+  const handleArchiveToggle = async (orderId: number, archived: boolean) => {
+    setArchivingOrderId(orderId);
+    try {
+      const response = await fetch(
+        `${backendBaseUrl}/api/orders/${orderId}/archive`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ archived }),
+        },
+      );
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        message?: string;
+      };
+      if (!response.ok || payload.ok !== true) {
+        throw new Error(
+          payload.message ?? `Failed with status ${response.status}`,
+        );
+      }
+      // The order now belongs to the other tab.
+      setOrders((prev) => prev.filter((order) => order.id !== orderId));
+      setOrdersTotal((prev) => Math.max(0, prev - 1));
+    } catch (error) {
+      setOrdersError(
+        error instanceof Error
+          ? error.message
+          : archived
+            ? "Nu s-a putut arhiva comanda"
+            : "Nu s-a putut restaura comanda",
+      );
+    } finally {
+      setArchivingOrderId(null);
+    }
+  };
 
   const handleOrderStatusChange = async (
     orderId: number,
@@ -179,6 +246,35 @@ export default function AdminOrdersPage() {
           />
 
           <div className="p-6 lg:p-8 space-y-6">
+            <div
+              role="tablist"
+              aria-label="Comenzi active sau arhivate"
+              className="inline-flex rounded-lg border border-gray-300 bg-gray-50 p-1"
+            >
+              {[
+                { archived: false, label: "Active" },
+                { archived: true, label: "Arhivate" },
+              ].map((tab) => {
+                const isActive = tab.archived === showArchived;
+                return (
+                  <button
+                    key={tab.label}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => switchView(tab.archived)}
+                    className={`rounded-md px-4 py-1.5 text-sm font-semibold transition-colors ${
+                      isActive
+                        ? "bg-my-red text-white shadow-sm"
+                        : "text-gray-700 hover:bg-white"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex flex-col lg:flex-row lg:items-end gap-3">
               <label className="flex-1 text-sm text-gray-700">
                 <span className="block mb-1 font-semibold">Caută</span>
@@ -274,29 +370,34 @@ export default function AdminOrdersPage() {
                       <th className="px-4 py-3 text-left font-semibold">
                         Status
                       </th>
+                      <th className="px-4 py-3 text-left font-semibold">
+                        <span className="sr-only">Arhivă</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {isLoadingOrders ? (
                       <tr className="border-t border-gray-200">
-                        <td className="px-4 py-3 text-gray-500" colSpan={9}>
+                        <td className="px-4 py-3 text-gray-500" colSpan={10}>
                           Se încarcă comenzile...
                         </td>
                       </tr>
                     ) : null}
                     {!isLoadingOrders && ordersError ? (
                       <tr className="border-t border-gray-200">
-                        <td className="px-4 py-3 text-red-600" colSpan={9}>
+                        <td className="px-4 py-3 text-red-600" colSpan={10}>
                           Eroare la încărcarea comenzilor: {ordersError}
                         </td>
                       </tr>
                     ) : null}
                     {!isLoadingOrders && !ordersError && orders.length === 0 ? (
                       <tr className="border-t border-gray-200">
-                        <td className="px-4 py-3 text-gray-500" colSpan={9}>
+                        <td className="px-4 py-3 text-gray-500" colSpan={10}>
                           {hasFilters
                             ? "Nicio comandă nu corespunde filtrelor."
-                            : "Nu există comenzi."}
+                            : showArchived
+                              ? "Nu există comenzi arhivate."
+                              : "Nu există comenzi."}
                         </td>
                       </tr>
                     ) : null}
@@ -361,6 +462,26 @@ export default function AdminOrdersPage() {
                                 onChange={handleOrderStatusChange}
                               />
                             </td>
+                            <td
+                              className="px-4 py-3"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                disabled={archivingOrderId === order.id}
+                                onClick={() =>
+                                  void handleArchiveToggle(order.id, !showArchived)
+                                }
+                                title={
+                                  showArchived
+                                    ? "Mută comanda înapoi în lista activă"
+                                    : "Mută comanda în Arhivate"
+                                }
+                                className="whitespace-nowrap rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {showArchived ? "Restaurează" : "Arhivează"}
+                              </button>
+                            </td>
                           </tr>
                         ))
                       : null}
@@ -380,7 +501,7 @@ export default function AdminOrdersPage() {
                     {Math.min(safeOrdersPage * ORDERS_PAGE_SIZE, ordersTotal)}
                   </span>{" "}
                   din <span className="font-semibold">{ordersTotal}</span>{" "}
-                  comenzi
+                  {showArchived ? "comenzi arhivate" : "comenzi"}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
