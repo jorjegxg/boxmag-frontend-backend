@@ -650,6 +650,9 @@ export default function CheckoutPage() {
             {t("checkout.breadcrumb.checkout")}
           </span>
         </div>
+        <h1 className="max-w-7xl mx-auto mt-4 text-2xl font-extrabold uppercase tracking-wide text-black lg:text-3xl">
+          {t("checkout.breadcrumb.checkout")}
+        </h1>
       </section>
 
       <div className="pt-8 md:pt-12 lg:pt-16" />
