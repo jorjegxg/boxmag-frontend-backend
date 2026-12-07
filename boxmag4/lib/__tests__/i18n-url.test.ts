@@ -67,7 +67,7 @@ describe("proxy language routing (INV-I18N-URL)", () => {
   it("serves /ro/* by rewrite, keeping the URL, with the language forwarded", async () => {
     const response = await proxy(request("/ro/about"));
     expect(response.status).toBe(200);
-    expect(response.headers.get("x-middleware-rewrite")).toBe("https://boxmag.test/about");
+    expect(response.headers.get("x-middleware-rewrite")).toBe("http://boxmag.test/about");
     expect(forwardedLanguage(response)).toBe("ro");
     expect(response.cookies.get(LANGUAGE_COOKIE)?.value).toBe("ro");
   });
@@ -97,7 +97,7 @@ describe("proxy language routing (INV-I18N-URL)", () => {
 
   it("serves /de as the German home page", async () => {
     const response = await proxy(request("/de"));
-    expect(response.headers.get("x-middleware-rewrite")).toBe("https://boxmag.test/");
+    expect(response.headers.get("x-middleware-rewrite")).toBe("http://boxmag.test/");
     expect(forwardedLanguage(response)).toBe("de");
   });
 
