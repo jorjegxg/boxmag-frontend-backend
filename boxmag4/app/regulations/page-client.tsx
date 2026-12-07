@@ -135,7 +135,7 @@ export default function RegulationsPage() {
 
           <RegSection title={t("reg.deliveryTitle")}>
             <ol className="list-decimal list-inside space-y-3">
-              <li>{t("reg.deliv1")} <a href="https://boxmag.eu/en/content/delivery" className="text-my-red underline hover:no-underline" target="_blank" rel="noopener noreferrer">https://boxmag.eu/en/content/delivery</a>.</li>
+              <li>{t("reg.deliv1")} <Link href="/delivery" className="text-my-red underline hover:no-underline">https://boxmag.eu/delivery</Link>.</li>
               <li>{t("reg.deliv2")}</li>
               <li>{t("reg.deliv3")}</li>
               <li>{t("reg.deliv4")}</li>
@@ -151,7 +151,7 @@ export default function RegulationsPage() {
             <ol className="list-decimal list-inside space-y-3">
               <li>{t("reg.prices1")}</li>
               <li>{t("reg.prices2")}</li>
-              <li>{t("reg.prices3")} <a href="https://boxmag.eu/en/content/how-to-buy" className="text-my-red underline hover:no-underline" target="_blank" rel="noopener noreferrer">https://boxmag.eu/en/content/how-to-buy</a>.</li>
+              <li>{t("reg.prices3")} <Link href="/how-to-buy" className="text-my-red underline hover:no-underline">https://boxmag.eu/how-to-buy</Link>.</li>
               <li>{t("reg.prices4")}</li>
               <li>{t("reg.prices5")}</li>
             </ol>
