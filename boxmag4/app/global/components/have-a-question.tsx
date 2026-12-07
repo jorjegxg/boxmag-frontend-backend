@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { FaArrowRight } from "react-icons/fa";
 import { useLanguage } from "../../i18n/language-context";
 

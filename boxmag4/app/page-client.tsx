@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/app/i18n/navigation";
 import ProducersBanner from "./home/producers-banner";
 
 const BoxfixSection = dynamic(() => import("./home/boxfix-section"), {

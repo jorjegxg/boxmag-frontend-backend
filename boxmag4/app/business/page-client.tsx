@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { IoIosArrowForward } from "react-icons/io";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import ResponsiveLayoutWithPadding from "../ResponsiveLayoutWithPadding";
 import GridOfBoxes from "./components/GridOfBoxes";
 import { CarboardType } from "./components/CarboardType";
@@ -20,7 +20,8 @@ import { HaveAQuestion } from "../global/components/have-a-question";
 import { NewsletterSubscribe } from "../global/components/newsletter-subscribe";
 import { Bar } from "./components/Bar";
 import { B2bProfessionalsSection } from "./components/B2bProfessionalsSection";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useRouter } from "@/app/i18n/navigation";
 import useBusinessStore from "./store/business_store";
 import useBusinessOrderStore from "../stores/business_order_store";
 import { useNotification } from "../global/components/notification-center";

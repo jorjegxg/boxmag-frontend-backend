@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { B2b } from "../../global/components/b2b";
 import ResponsiveLayoutWithPadding from "../../ResponsiveLayoutWithPadding";
 import { ServicesSection } from "../../global/components/services-section";

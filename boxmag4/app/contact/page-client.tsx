@@ -1,7 +1,7 @@
 "use client";
 
 import { B2b } from "../global/components/b2b";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { ServicesSection } from "../global/components/services-section";
 import { NewsletterSubscribe } from "../global/components/newsletter-subscribe";
 import { useState, useRef, useEffect } from "react";

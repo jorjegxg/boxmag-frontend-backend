@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { useLanguage } from "../../i18n/language-context";
 import { getBackendBaseUrl } from "../../../lib/backend-url";
 import { localizeApiError } from "../../../lib/api-error-i18n";

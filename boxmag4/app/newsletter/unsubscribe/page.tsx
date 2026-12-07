@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FaCheckCircle, FaEnvelopeOpenText, FaExclamationTriangle } from "react-icons/fa";

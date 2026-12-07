@@ -2,7 +2,7 @@
 
 import { B2b } from "../global/components/b2b";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { FaQuoteLeft, FaQuoteRight } from "react-icons/fa";
 import { ServicesSection } from "../global/components/services-section";
 import { HaveAQuestion } from "../global/components/have-a-question";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { FaBoxOpen } from "react-icons/fa";

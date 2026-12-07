@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { useLanguage } from "./i18n/language-context";
 
 export default function NotFound() {

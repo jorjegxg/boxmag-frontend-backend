@@ -4,10 +4,11 @@
  * Docs: cypress/documentation/language-i18n.md
  *
  * Scenarii:
- *  1. TopBar Selector → RO: footer + checkout strings RO
- *  2. /ro/about → redirect /about + cookie boxmag.language=ro
- *  3. /de/shop → redirect /shop + UI DE
- *  4. Limba persistă după reload (localStorage + cookie)
+ * INV-I18N-URL — limba e în URL: EN fără prefix, RO pe /ro/*, DE pe /de/*.
+ *  1. TopBar Selector → RO: URL-ul trece pe /ro, footer + checkout în RO
+ *  2. /ro/about se servește în română (fără redirect) + cookie boxmag.language=ro
+ *  3. /de/shop se servește în germană; linkurile interne păstrează /de
+ *  4. Limba aleasă persistă după reload și pe URL-uri fără prefix
  */
 
 const LANG_STORAGE = "boxmag.language";
@@ -40,6 +41,8 @@ describe("Limbă i18n (EN / RO / DE)", () => {
 
     languageSelect().select("RO");
 
+    cy.location("pathname").should("eq", "/ro");
+    cy.waitForHydration();
     languageSelect().should("have.value", "RO");
     cy.contains("Limba").should("be.visible");
     cy.contains("Informații magazin").should("be.visible");
@@ -50,24 +53,27 @@ describe("Limbă i18n (EN / RO / DE)", () => {
     });
     cy.getCookie(LANG_STORAGE).should("have.property", "value", "ro");
 
+    // Unprefixed URL + saved RO → proxy redirects to /ro/checkout.
     cy.visitCheckoutLoggedOut();
+    cy.location("pathname").should("eq", "/ro/checkout");
     cy.contains(/Coș de cumpărături|Sumar comandă/i).should("be.visible");
   });
 
-  it("vizită /ro/about redirecționează la /about și setează cookie boxmag.language", () => {
+  it("vizită /ro/about rămâne pe /ro/about, în română, și setează cookie boxmag.language", () => {
     cy.visit("/ro/about", {
       onBeforeLoad(win) {
         win.localStorage.removeItem(LANG_STORAGE);
       },
     });
 
-    cy.location("pathname").should("eq", "/about");
+    cy.location("pathname").should("eq", "/ro/about");
+    cy.get("html").should("have.attr", "lang", "ro");
     cy.getCookie(LANG_STORAGE).should("have.property", "value", "ro");
     cy.contains(/Despre noi/i).should("be.visible");
     languageSelect().should("have.value", "RO");
   });
 
-  it("vizită /de/shop redirecționează la /shop cu traduceri germane", () => {
+  it("vizită /de/shop rămâne pe /de/shop cu traduceri germane și linkuri /de", () => {
     cy.intercept("GET", "**/api/box-types*", {
       statusCode: 200,
       body: { ok: true, data: [] },
@@ -79,7 +85,9 @@ describe("Limbă i18n (EN / RO / DE)", () => {
       },
     });
 
-    cy.location("pathname").should("eq", "/shop");
+    cy.location("pathname").should("eq", "/de/shop");
+    cy.get("html").should("have.attr", "lang", "de");
+    cy.get('footer a[href="/de/about"]').should("exist");
     cy.getCookie(LANG_STORAGE).should("have.property", "value", "de");
     cy.contains(/Verpackungen für E-Commerce|BoxFix Produkte|Sprache/i).should(
       "be.visible",
@@ -91,11 +99,14 @@ describe("Limbă i18n (EN / RO / DE)", () => {
     visitEn("/");
 
     languageSelect().select("DE");
+    cy.location("pathname").should("eq", "/de");
+    cy.waitForHydration();
     languageSelect().should("have.value", "DE");
     cy.contains("Sprache").should("be.visible");
     cy.contains("Shop-Informationen").should("be.visible");
 
     cy.reload();
+    cy.location("pathname").should("eq", "/de");
 
     languageSelect().should("have.value", "DE");
     cy.contains("Sprache").should("be.visible");
@@ -104,5 +115,9 @@ describe("Limbă i18n (EN / RO / DE)", () => {
       expect(win.localStorage.getItem(LANG_STORAGE)).to.eq("de");
     });
     cy.getCookie(LANG_STORAGE).should("have.property", "value", "de");
+
+    // A typed unprefixed URL follows the saved choice.
+    cy.visit("/about");
+    cy.location("pathname").should("eq", "/de/about");
   });
 });

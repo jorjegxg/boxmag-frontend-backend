@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { FaMapMarkerAlt, FaPhoneAlt, FaFax, FaEnvelope, FaGlobe } from "react-icons/fa";
 import { FaFacebookF, FaInstagram } from "react-icons/fa6";
 import { useLanguage } from "../../i18n/language-context";

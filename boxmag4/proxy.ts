@@ -7,8 +7,19 @@ import {
   isAdminSessionValid,
 } from "./lib/admin-auth";
 import { applyCorsHeaders, isAllowedCorsOrigin } from "./lib/cors";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_COOKIE,
+  LANGUAGE_HEADER,
+  getLanguageFromPathname,
+  isLanguage,
+  isUnlocalizedPath,
+  languageFromAcceptLanguage,
+  stripLocalePrefix,
+  withLocalePrefix,
+} from "./app/i18n/routing";
+import type { Language } from "./app/i18n/translations";
 
-const LANG_COOKIE = "boxmag.language";
 
 async function handleAdminAuth(
   request: NextRequest,
@@ -80,6 +91,108 @@ function isStaticPath(pathname: string) {
   );
 }
 
+/**
+ * Next.js runs the proxy a second time for the destination of a rewrite
+ * (`/ro/about` → `/about`). This per-process token, sent along with the
+ * language header on the rewrite, lets that second pass recognise the
+ * language set by the first one; a client cannot forge it, so a hand-made
+ * language header on an English URL is ignored.
+ */
+const REWRITE_TOKEN_HEADER = "x-boxmag-language-token";
+const REWRITE_TOKEN = crypto.randomUUID();
+
+function isLocaleRewritePass(request: NextRequest): boolean {
+  return (
+    request.headers.get(REWRITE_TOKEN_HEADER) === REWRITE_TOKEN &&
+    isLanguage(request.headers.get(LANGUAGE_HEADER))
+  );
+}
+
+const BOT_USER_AGENT = /bot|crawl|spider|slurp|facebookexternalhit|preview|lighthouse/i;
+
+/** Next.js passes request headers set here on to server components (`headers()`). */
+function requestHeadersWithLanguage(
+  request: NextRequest,
+  language: Language,
+): Headers {
+  const headers = new Headers(request.headers);
+  headers.set(LANGUAGE_HEADER, language);
+  if (language === DEFAULT_LANGUAGE) {
+    headers.delete(REWRITE_TOKEN_HEADER);
+  } else {
+    headers.set(REWRITE_TOKEN_HEADER, REWRITE_TOKEN);
+  }
+  return headers;
+}
+
+function setLanguageCookie(response: NextResponse, language: Language) {
+  response.cookies.set(LANGUAGE_COOKIE, language, {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: "lax",
+  });
+}
+
+/**
+ * `/ro/*` and `/de/*` (INV-I18N-URL): served from the same page files through
+ * a rewrite, with the language in a request header. Unlocalized paths
+ * (admin, API, files) under a prefix redirect to their only URL, so the
+ * prefix can never skip the admin check.
+ */
+function handleLocalePrefix(request: NextRequest): NextResponse | null {
+  const { pathname } = request.nextUrl;
+  const language = getLanguageFromPathname(pathname);
+  if (language === DEFAULT_LANGUAGE) return null;
+
+  const internalPath = stripLocalePrefix(pathname);
+  const url = request.nextUrl.clone();
+  url.pathname = internalPath;
+
+  if (isUnlocalizedPath(internalPath)) {
+    return NextResponse.redirect(url, 308);
+  }
+
+  const response = NextResponse.rewrite(url, {
+    request: { headers: requestHeadersWithLanguage(request, language) },
+  });
+  setLanguageCookie(response, language);
+  return response;
+}
+
+/**
+ * Unprefixed (English) URL. A visitor whose saved language — or, on a first
+ * visit, browser language — is Romanian or German is sent to that version.
+ * Crawlers are never redirected: they index each URL as it is and find the
+ * other versions through hreflang.
+ */
+function handleDefaultLocale(request: NextRequest): NextResponse {
+  const cookieLanguage = request.cookies.get(LANGUAGE_COOKIE)?.value;
+  const isPageRequest = request.method === "GET" || request.method === "HEAD";
+
+  let preferred: Language | null = null;
+  if (isLanguage(cookieLanguage)) {
+    preferred = cookieLanguage;
+  } else if (!BOT_USER_AGENT.test(request.headers.get("user-agent") ?? "")) {
+    preferred = languageFromAcceptLanguage(request.headers.get("accept-language"));
+  }
+
+  if (isPageRequest && preferred && preferred !== DEFAULT_LANGUAGE) {
+    const url = request.nextUrl.clone();
+    url.pathname = withLocalePrefix(request.nextUrl.pathname, preferred);
+    const response = NextResponse.redirect(url, 307);
+    response.headers.set("Vary", "Cookie, Accept-Language");
+    return response;
+  }
+
+  const response = NextResponse.next({
+    request: { headers: requestHeadersWithLanguage(request, DEFAULT_LANGUAGE) },
+  });
+  if (cookieLanguage !== DEFAULT_LANGUAGE) {
+    setLanguageCookie(response, DEFAULT_LANGUAGE);
+  }
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -88,39 +201,25 @@ export async function proxy(request: NextRequest) {
     return apiCorsResponse;
   }
 
+  const localeResponse = handleLocalePrefix(request);
+  if (localeResponse) {
+    return localeResponse;
+  }
+
   const adminAuthResponse = await handleAdminAuth(request);
   if (adminAuthResponse) {
     return adminAuthResponse;
   }
 
-  if (isStaticPath(pathname)) {
+  if (isLocaleRewritePass(request)) {
     return NextResponse.next();
   }
 
-  if (pathname === "/ro" || pathname.startsWith("/ro/")) {
-    const internalPath = pathname === "/ro" ? "/" : pathname.slice(3) || "/";
-    const url = request.nextUrl.clone();
-    url.pathname = internalPath;
-    const response = NextResponse.redirect(url);
-    response.cookies.set(LANG_COOKIE, "ro", { path: "/" });
-    return response;
+  if (isStaticPath(pathname) || isUnlocalizedPath(pathname)) {
+    return NextResponse.next();
   }
 
-  if (pathname === "/de" || pathname.startsWith("/de/")) {
-    const internalPath = pathname === "/de" ? "/" : pathname.slice(3) || "/";
-    const url = request.nextUrl.clone();
-    url.pathname = internalPath;
-    const response = NextResponse.redirect(url);
-    response.cookies.set(LANG_COOKIE, "de", { path: "/" });
-    return response;
-  }
-
-  const response = NextResponse.next();
-  const existingLang = request.cookies.get(LANG_COOKIE)?.value;
-  if (existingLang !== "en" && existingLang !== "ro" && existingLang !== "de") {
-    response.cookies.set(LANG_COOKIE, "en", { path: "/" });
-  }
-  return response;
+  return handleDefaultLocale(request);
 }
 
 export const config = {

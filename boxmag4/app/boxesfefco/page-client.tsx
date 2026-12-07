@@ -5,7 +5,7 @@ import { B2b } from "../global/components/b2b";
 import { HaveAQuestion } from "../global/components/have-a-question";
 import { NewsletterSubscribe } from "../global/components/newsletter-subscribe";
 import { WhyChooseBoxfixSection } from "../global/components/why-choose-boxfix-section";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import Image from "next/image";
 import { ServicesSection } from "../global/components/services-section";
 import { useLanguage } from "../i18n/language-context";

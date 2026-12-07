@@ -2,13 +2,12 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
-  useRef,
-  useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { LANGUAGE_COOKIE, withLocalePrefix } from "./routing";
 import type { Language } from "./translations";
 import { translations } from "./translations";
 import { siteEmails } from "../../lib/site-emails";
@@ -25,19 +24,26 @@ function interpolateEmails(text: string): string {
   );
 }
 
-function isLanguage(value: string | undefined | null): value is Language {
-  return value === "en" || value === "ro" || value === "de";
-}
-
 type LanguageContextType = {
+  /** Language of the current URL (`/ro/*`, `/de/*`, unprefixed = English). */
   language: Language;
+  /** Switches language by loading the same page under the other prefix. */
   setLanguage: (language: Language) => void;
   t: (key: string) => string;
 };
 
 const LanguageContext = createContext<LanguageContextType | null>(null);
 
-const STORAGE_KEY = "boxmag.language";
+const STORAGE_KEY = LANGUAGE_COOKIE;
+
+function saveLanguage(language: Language) {
+  try {
+    localStorage.setItem(STORAGE_KEY, language);
+  } catch {
+    // storage blocked: the cookie below still carries the choice
+  }
+  document.cookie = `${LANGUAGE_COOKIE}=${language}; path=/; max-age=31536000; samesite=lax`;
+}
 
 export function LanguageProvider({
   children,
@@ -46,55 +52,44 @@ export function LanguageProvider({
   children: React.ReactNode;
   initialLanguage?: Language;
 }) {
-  const [language, setLanguageState] = useState<Language>(initialLanguage);
-  const [hydrated, setHydrated] = useState(false);
-  const router = useRouter();
-  // Language the server-rendered markup currently reflects.
-  const serverLanguageRef = useRef<Language>(initialLanguage);
+  // The URL decides the language (INV-I18N-URL). The server reads it from the
+  // prefix, and switching language is a full navigation, so it never changes
+  // while this provider is mounted.
+  const language = initialLanguage;
 
   useEffect(() => {
-    const fromCookie = document.cookie
-      .match(/(?:^|; )boxmag\.language=(en|ro|de)/)?.[1];
-    const fromStorage = localStorage.getItem(STORAGE_KEY);
-    // Cookie wins: middleware sets it on /ro/* and /de/* redirects
-    const saved = isLanguage(fromCookie)
-      ? fromCookie
-      : isLanguage(fromStorage)
-        ? fromStorage
-        : null;
-    if (saved && saved !== language) {
-      setLanguageState(saved);
-    }
-    setHydrated(true);
+    document.documentElement.lang = language;
+    saveLanguage(language);
     // Lets e2e tests wait for React before interacting (pre-hydration input is lost).
     document.documentElement.dataset.hydrated = "true";
-    // initialLanguage seeds first paint from server cookie; remount if cookie changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [language]);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    document.documentElement.lang = language;
-    localStorage.setItem(STORAGE_KEY, language);
-    document.cookie = `boxmag.language=${language}; path=/; max-age=31536000; samesite=lax`;
-    // Server components (e.g. the home hero) translate from the cookie, so
-    // re-render them once the cookie holds the new language.
-    if (serverLanguageRef.current !== language) {
-      serverLanguageRef.current = language;
-      router.refresh();
-    }
-  }, [language, hydrated, router]);
+  const setLanguage = useCallback(
+    (next: Language) => {
+      if (next === language) return;
+      // Save first: the proxy redirects unprefixed URLs to the saved language.
+      saveLanguage(next);
+      const { pathname, search, hash } = window.location;
+      // A full load on purpose: the root layout (html lang, header, metadata)
+      // must render again for the new language, which a soft push skips.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(
+        `${withLocalePrefix(pathname, next)}${search}${hash}`,
+      );
+    },
+    [language],
+  );
 
   const value = useMemo<LanguageContextType>(
     () => ({
       language,
-      setLanguage: setLanguageState,
+      setLanguage,
       t: (key: string) =>
         interpolateEmails(
           translations[language][key] ?? translations.en[key] ?? key,
         ),
     }),
-    [language],
+    [language, setLanguage],
   );
 
   return (

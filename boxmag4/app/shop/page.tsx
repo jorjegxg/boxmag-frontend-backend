@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 import { breadcrumbSchema, itemListSchema } from "@/lib/schema";
 import { getSitemapBackendBaseUrl } from "@/lib/site-url";
+import { getRequestLanguage, tServer } from "@/lib/i18n-server";
+import { withLocalePrefix } from "@/app/i18n/routing";
 import { JsonLd } from "../global/components/json-ld";
 import { loadShopCatalog, shopCardHref, type ShopCatalog } from "./catalog";
 import ShopClient from "./page-client";
@@ -9,12 +11,9 @@ import ShopClient from "./page-client";
 const FETCH_TIMEOUT_MS = 8_000;
 const REVALIDATE_SECONDS = 3600;
 
-export const metadata: Metadata = buildMetadata({
-  title: "Shop Corrugated Boxes — Stock Sizes & Prices",
-  description:
-    "Browse Boxmag's catalogue of corrugated cardboard boxes. Internal dimensions, cardboard quality and tiered pricing from 100 pcs upwards.",
-  path: "/shop",
-});
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("shop");
+}
 
 /** `null` = backend unreachable; the client page then loads the catalog itself. */
 async function loadCatalog(): Promise<ShopCatalog | null> {
@@ -36,12 +35,17 @@ export default async function ShopPage({
   // Reading searchParams renders the page per request, so the cards (which
   // depend on ?boxTypeId= via useSearchParams) are in the server HTML.
   await searchParams;
-  const catalog = await loadCatalog();
+  const [catalog, language] = await Promise.all([
+    loadCatalog(),
+    getRequestLanguage(),
+  ]);
 
   const typesWithProducts = new Set(catalog?.products.map((p) => p.boxTypeId));
   const listItems = (catalog?.boxTypes ?? []).flatMap((type) => {
     const path = shopCardHref(type.key);
-    return path && typesWithProducts.has(type.id) ? [{ name: type.title, path }] : [];
+    return path && typesWithProducts.has(type.id)
+      ? [{ name: type.title, path: withLocalePrefix(path, language) }]
+      : [];
   });
 
   return (
@@ -49,8 +53,8 @@ export default async function ShopPage({
       <JsonLd
         data={[
           breadcrumbSchema([
-            { name: "Home", path: "/" },
-            { name: "Shop", path: "/shop" },
+            { name: tServer(language, "common.home"), path: withLocalePrefix("/", language) },
+            { name: tServer(language, "footer.shop"), path: withLocalePrefix("/shop", language) },
           ]),
           ...(listItems.length > 0 ? [itemListSchema(listItems)] : []),
         ]}

@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 import HowToBuyClient from "./page-client";
 
-export const metadata: Metadata = buildMetadata({
-  title: "How to Buy — Ordering Guide",
-  description: "Step-by-step guide to ordering corrugated boxes from Boxmag: choosing a size, minimum quantities, price tiers, payment and delivery.",
-  path: "/how-to-buy",
-});
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("howToBuy");
+}
 
 export default function HowToBuyPage() {
   return <HowToBuyClient />;

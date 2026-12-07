@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 import CorrugatedEnvelopesClient from "./page-client";
 
-export const metadata: Metadata = buildMetadata({
-  title: "Corrugated Cardboard Envelopes",
-  description: "Protective corrugated cardboard envelopes for books, documents and flat products. Rigid, lightweight and ready for e-commerce shipping.",
-  path: "/corrugated-envelopes",
-});
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("corrugatedEnvelopes");
+}
 
 export default function CorrugatedEnvelopesPage() {
   return <CorrugatedEnvelopesClient />;

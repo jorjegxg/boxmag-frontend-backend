@@ -85,7 +85,7 @@ Reset DB automat înainte de rulare (`CYPRESS_RESET_DB=false` ca să-l dezactive
 | `admin-box-type-edit.cy.ts` | 1 | Smoke editare tip cutie (produse + Salvează) |
 | `account-order-detail.cy.ts` | 1 | Detaliu comandă + „Add this order to cart” |
 | `static-pages.cy.ts` | 6 | Smoke `/about`, `/delivery`, `/how-to-buy`, legal pages |
-| `smoke.cy.ts` | 2 | Home CTA + redirect `/ro/about` (INV-I18N-COOKIE) |
+| `smoke.cy.ts` | 2 | Home CTA + `/ro/about` în română (INV-I18N-URL) |
 
 ## 8. Pagini statice / smoke
 

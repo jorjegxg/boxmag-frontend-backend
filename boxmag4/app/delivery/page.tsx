@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 import DeliveryClient from "./page-client";
 
-export const metadata: Metadata = buildMetadata({
-  title: "Delivery of Goods — Shipping Times & Costs",
-  description: "How Boxmag ships your corrugated boxes: delivery times, courier and pallet shipping methods, and delivery costs to Romania and across Europe.",
-  path: "/delivery",
-});
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("delivery");
+}
 
 export default function DeliveryPage() {
   return <DeliveryClient />;

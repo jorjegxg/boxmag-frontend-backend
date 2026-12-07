@@ -24,7 +24,7 @@ Quick-reference for AI agents working in the Boxmag monorepo. For local setup an
 | MinIO API | 9000 |
 | MinIO Console | 9001 |
 
-**i18n:** Cookie-based (`boxmag.language`), not file-based locales. Middleware redirects `/ro/*` and `/de/*` to unprefixed paths and sets the language cookie. Use `useLanguage()` in components.
+**i18n:** URL-based (INV-I18N-URL). English is unprefixed, Romanian is `/ro/*`, German is `/de/*`. `proxy.ts` rewrites the prefixed URLs onto the same page files (no `[lang]` folder) and passes the language in the `x-boxmag-language` request header; server code reads it with `getRequestLanguage()` (`lib/i18n-server.ts`). The `boxmag.language` cookie only remembers the last language: an unprefixed URL redirects to `/ro` or `/de` when the cookie (or, on a first visit, a non-bot browser's `Accept-Language`) says so. Crawlers are never redirected. Use `useLanguage()` for text, and import `Link` / `useRouter` / `usePathname` from `@/app/i18n/navigation` (not `next/link` / `next/navigation`) so internal links keep the prefix. Page titles and descriptions per language live in `lib/seo-pages.ts`; every indexable page emits hreflang alternates and the sitemap lists all three versions. `/admin` and `/api` exist only unprefixed (`/ro/admin` → 308 `/admin`).
 
 **Global shell:** `boxmag4/app/layout.tsx` wraps all public pages with `Providers`, `TopBar`, `Header`, `Footer`. Admin uses a minimal layout at `boxmag4/app/admin/layout.tsx` (`lang="ro"`).
 
@@ -100,7 +100,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** Newsletter may call `POST /api/newsletter/subscribe`. Product highlights may link to `/shop` or product pages.
 
-**Gotchas:** Heavy i18n usage; test all three languages via cookie, not URL prefix.
+**Gotchas:** Heavy i18n usage; test all three languages via URL: `/`, `/ro`, `/de`.
 
 ---
 
@@ -789,7 +789,8 @@ Since 2026-11-12 **boxmag.eu itself is served by the hot-reload instance** (owne
 
 - Commit `.next/`, `.env`, or MinIO artifacts
 - Move contact **email sending** to the backend — it lives in Next.js `/api/contact` (Nodemailer). That route also forwards the payload to backend `POST /api/contact` for persistence (best-effort); the admin inbox reads from the backend
-- Assume route-based i18n (`/ro/about` redirects to `/about`)
+- Hard-code internal links with `next/link` or `next/navigation`'s router in public pages: they drop the `/ro` / `/de` prefix (the proxy then redirects, but crawlers see the wrong-language link). Use `@/app/i18n/navigation`.
+- Add a page without its `en`/`ro`/`de` entry in `lib/seo-pages.ts`
 - Break B2B flow guards on `/order-summary` or `/business/order-success`
 - Manually change payment status for Stripe orders in admin
 - **Never wipe a live DB** — `reset_and_seed.sql` / `db:reset` / MinIO `--purge` are local/dev only. Wipe scripts refuse `NODE_ENV=production` unless `ALLOW_PROD_WIPE=1`. Empty-host bootstrap only: `ALLOW_PROD_WIPE=1 bash scripts/run-production.sh`

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { useState } from "react";
 import { useLanguage } from "../i18n/language-context";
 

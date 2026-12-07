@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/app/i18n/navigation";
+import { useRouter } from "@/app/i18n/navigation";
 import { FaCheckCircle, FaUserPlus } from "react-icons/fa";
 import { B2b } from "../../global/components/b2b";
 import ResponsiveLayoutWithPadding from "../../ResponsiveLayoutWithPadding";
