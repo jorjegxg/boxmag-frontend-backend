@@ -84,12 +84,12 @@ export default function PrivacyPolicyPage() {
               <li>
                 {t("privacyPolicy.individuals.item1.beforeUrl")}{" "}
                 <a
-                  href="https://boxmag.eu/en/"
+                  href="https://boxmag.eu/"
                   className="text-my-red underline hover:no-underline"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  https://boxmag.eu/en/
+                  https://boxmag.eu
                 </a>
                 {t("privacyPolicy.individuals.item1.afterUrl")}
               </li>
@@ -125,12 +125,12 @@ export default function PrivacyPolicyPage() {
             <p>
               {t("privacyPolicy.purposes.p1.beforeBoxmag")}{" "}
               <a
-                href="https://www.boxmag.eu"
+                href="https://boxmag.eu/"
                 className="text-my-red underline hover:no-underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                www.boxmag.eu
+                boxmag.eu
               </a>{" "}
               {t("privacyPolicy.purposes.p1.between")}{" "}
               <a
@@ -238,12 +238,12 @@ export default function PrivacyPolicyPage() {
             <p>
               {t("privacyPolicy.cookies.purpose.p2.beforeUrl")}{" "}
               <a
-                href="https://www.boxmag.eu/en/"
+                href="https://boxmag.eu/"
                 className="text-my-red underline hover:no-underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                https://www.boxmag.eu/en/
+                https://boxmag.eu
               </a>{" "}
               {t("privacyPolicy.cookies.purpose.p2.afterUrl")}
             </p>
@@ -282,12 +282,12 @@ export default function PrivacyPolicyPage() {
             <p>
               {t("privacyPolicy.cookies.management.p1.beforeUrl")}{" "}
               <a
-                href="https://www.boxmag.eu/en/"
+                href="https://boxmag.eu/"
                 className="text-my-red underline hover:no-underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                https://www.boxmag.eu/en/
+                https://boxmag.eu
               </a>
               {t("privacyPolicy.cookies.management.p1.afterUrl")}
             </p>

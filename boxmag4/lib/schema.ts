@@ -31,7 +31,18 @@ export function organizationSchema(): JsonLdObject {
     name: SITE_NAME,
     legalName: COMPANY.legalName,
     url: siteUrl,
-    logo: absoluteUrl("/icon.png"),
+    description:
+      "Boxmag is the online shop of REKO PACKAGING, a corrugated cardboard packaging manufacturer in Radauti, Romania: stock e-commerce boxes and custom B2B packaging.",
+    logo: {
+      "@type": "ImageObject",
+      url: absoluteUrl("/svgs/logo/boxmag_icon.png"),
+      width: 512,
+      height: 591,
+    },
+    image: absoluteUrl("/og-image.jpg"),
+    telephone: COMPANY.phone,
+    faxNumber: COMPANY.fax,
+    ...(siteEmails.info ? { email: siteEmails.info } : {}),
     address: {
       "@type": "PostalAddress",
       streetAddress: COMPANY.street,

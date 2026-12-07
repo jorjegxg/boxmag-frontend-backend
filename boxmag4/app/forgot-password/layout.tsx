@@ -5,7 +5,7 @@ import { buildMetadata } from "@/lib/seo";
 // but crawlable so Google can read the tag — see robots.ts.
 export const metadata: Metadata = buildMetadata({
   title: "Forgot password",
-  description: "Request a link to reset your Boxmag account password.",
+  description: "Forgot your Boxmag password? Enter the email address of your account and we will send you a secure link to set a new password.",
   path: "/forgot-password",
   noIndex: true,
 });

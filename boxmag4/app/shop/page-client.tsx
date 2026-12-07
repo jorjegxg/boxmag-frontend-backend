@@ -12,38 +12,16 @@ import { MIN_ORDER_QTY } from "../constants/order";
 import { getMinOrderUnitPrice, getShopPriceTiers } from "../constants/price-tiers";
 import { normalizeImageUrl } from "@/app/utils/normalize-image-url";
 import { getBackendBaseUrl } from "../../lib/backend-url";
+import {
+  loadShopCatalog,
+  shopCardHref,
+  type ShopBoxType,
+  type ShopCatalog,
+  type ShopProduct,
+} from "./catalog";
 
-type BoxType = {
-  id: number;
-  title: string;
-  key: string;
-  images: Array<{
-    id: number;
-    url: string;
-    sortOrder: number;
-    altText: string | null;
-    isPrimary: boolean;
-  }>;
-  isActive: boolean;
-};
-
-type BoxTypeProduct = {
-  id: number;
-  boxTypeId: number;
-  itemNo: string;
-  productName: string;
-  internalDimensionsMM?: {
-    l: number;
-    w: number;
-    h: number;
-  };
-  prices: Array<{
-    id: number;
-    name: string;
-    withoutTax: number;
-    withTax: number;
-  }>;
-};
+type BoxType = ShopBoxType;
+type BoxTypeProduct = ShopProduct;
 
 function resolvePrimaryImageUrl(
   baseUrl: string,
@@ -85,14 +63,19 @@ function summarizeSizes(products: BoxTypeProduct[]): string | null {
   return `${formatRange(dims.map((d) => d.l))} x ${formatRange(dims.map((d) => d.w))} x ${formatRange(dims.map((d) => d.h))} mm`;
 }
 
-function ShopPageContent() {
+type ShopClientProps = {
+  /** Catalog loaded on the server; null when the backend was unreachable. */
+  initialCatalog?: ShopCatalog | null;
+};
+
+function ShopPageContent({ initialCatalog = null }: ShopClientProps) {
   const { t } = useLanguage();
   const { formatPrice } = useCurrency();
   const addCartItem = useCartStore((s) => s.addItem);
   const searchParams = useSearchParams();
-  const [boxTypes, setBoxTypes] = useState<BoxType[]>([]);
-  const [products, setProducts] = useState<BoxTypeProduct[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [boxTypes, setBoxTypes] = useState<BoxType[]>(initialCatalog?.boxTypes ?? []);
+  const [products, setProducts] = useState<BoxTypeProduct[]>(initialCatalog?.products ?? []);
+  const [isLoading, setIsLoading] = useState(initialCatalog == null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [animatedProductId, setAnimatedProductId] = useState<number | null>(null);
   const animationTimeoutRef = useRef<number | null>(null);
@@ -106,6 +89,9 @@ function ShopPageContent() {
   }, [searchParams]);
 
   useEffect(() => {
+    // The server already rendered the full catalog; filtering is client-side.
+    if (initialCatalog) return;
+
     let cancelled = false;
     const controller = new AbortController();
 
@@ -113,95 +99,14 @@ function ShopPageContent() {
       setIsLoading(true);
       setLoadError(null);
       try {
-        const boxTypesResponse = await fetch(`${backendBaseUrl}/api/box-types`, {
-          signal: controller.signal,
-        });
-        const boxTypesPayload = (await boxTypesResponse.json()) as {
-          ok?: boolean;
-          message?: string;
-          data?: Array<{
-            id: number;
-            title: string;
-            key: string;
-            images: Array<{
-              id: number;
-              url: string;
-              sortOrder: number;
-              altText: string | null;
-              isPrimary: boolean;
-            }>;
-            isActive: boolean;
-          }>;
-        };
-        if (
-          !boxTypesResponse.ok ||
-          boxTypesPayload.ok !== true ||
-          !Array.isArray(boxTypesPayload.data)
-        ) {
-          throw new Error(boxTypesPayload.message ?? "Failed to load box types");
-        }
-
-        const activeTypes = boxTypesPayload.data
-          .filter((type) => type.isActive)
-          .map((type) => ({
-            ...type,
-            key: String(type.key ?? ""),
-          }));
-        const typeMap = new Map(activeTypes.map((type) => [type.id, type]));
-        const targetTypes =
-          selectedBoxTypeId && typeMap.has(selectedBoxTypeId)
-            ? [typeMap.get(selectedBoxTypeId)!]
-            : activeTypes;
-
-        const allProducts = await Promise.all(
-          targetTypes.map(async (type) => {
-            const productsResponse = await fetch(
-              `${backendBaseUrl}/api/box-types/${type.id}/products`,
-              { signal: controller.signal },
-            );
-            const productsPayload = (await productsResponse.json()) as {
-              ok?: boolean;
-              message?: string;
-              data?: Array<{
-                id: number;
-                boxTypeId: number;
-                itemNo: string;
-                productName: string;
-                internalDimensionsMM?: {
-                  l: number;
-                  w: number;
-                  h: number;
-                };
-                prices?: Array<{
-                  id: number;
-                  name: string;
-                  withoutTax: number;
-                  withTax: number;
-                }>;
-              }>;
-            };
-            if (
-              !productsResponse.ok ||
-              productsPayload.ok !== true ||
-              !Array.isArray(productsPayload.data)
-            ) {
-              throw new Error(productsPayload.message ?? "Failed to load products");
-            }
-
-            return productsPayload.data.map((product) => ({
-              id: product.id,
-              boxTypeId: type.id,
-              itemNo: String(product.itemNo ?? ""),
-              productName: String(product.productName ?? ""),
-              internalDimensionsMM: product.internalDimensionsMM,
-              prices: Array.isArray(product.prices) ? product.prices : [],
-            }));
-          }),
+        const catalog = await loadShopCatalog(
+          backendBaseUrl,
+          { signal: controller.signal },
+          selectedBoxTypeId,
         );
-
         if (cancelled) return;
-        setBoxTypes(activeTypes);
-        setProducts(allProducts.flat());
+        setBoxTypes(catalog.boxTypes);
+        setProducts(catalog.products);
       } catch (error) {
         if (cancelled || controller.signal.aborted) return;
         setLoadError(error instanceof Error ? error.message : "Failed to load shop");
@@ -218,7 +123,7 @@ function ShopPageContent() {
       cancelled = true;
       controller.abort();
     };
-  }, [backendBaseUrl, selectedBoxTypeId]);
+  }, [backendBaseUrl, initialCatalog, selectedBoxTypeId]);
 
   // One card per box type: the size is picked on the product page.
   const cards = useMemo<ShopCard[]>(() => {
@@ -228,7 +133,12 @@ function ShopPageContent() {
       list.push(product);
       productsByType.set(product.boxTypeId, list);
     }
+    // An unknown ?boxTypeId shows every type, like the server-side fetch did.
+    const filterId = boxTypes.some((type) => type.id === selectedBoxTypeId)
+      ? selectedBoxTypeId
+      : null;
     return boxTypes.flatMap((boxType) => {
+      if (filterId != null && boxType.id !== filterId) return [];
       const typeProducts = productsByType.get(boxType.id) ?? [];
       if (typeProducts.length === 0) return [];
       const prices = typeProducts
@@ -243,7 +153,7 @@ function ShopPageContent() {
         },
       ];
     });
-  }, [boxTypes, products]);
+  }, [boxTypes, products, selectedBoxTypeId]);
 
   useEffect(() => {
     return () => {
@@ -323,13 +233,7 @@ function ShopPageContent() {
                   const single = typeProducts.length === 1 ? typeProducts[0] : null;
                   const title = boxTypeTitle(t, boxType.key, boxType.title);
                   const imageUrl = resolvePrimaryImageUrl(backendBaseUrl, boxType.images);
-                  const boxTypeKey = boxType.key.trim();
-                  const detailsHref =
-                    boxTypeKey.length > 0
-                      ? `/products/${encodeURIComponent(boxTypeKey)}${
-                          single ? `?itemNo=${encodeURIComponent(single.itemNo)}` : ""
-                        }`
-                      : null;
+                  const detailsHref = shopCardHref(boxType.key);
                   const isAnimated = single != null && animatedProductId === single.id;
                   const card = (
                     <article className="flex h-full flex-col rounded-xl border border-my-light-gray bg-white p-4 shadow-sm transition hover:border-my-yellow hover:shadow-md">
@@ -418,10 +322,10 @@ function ShopPageContent() {
   );
 }
 
-export default function ShopPage() {
+export default function ShopPage(props: ShopClientProps) {
   return (
     <Suspense fallback={null}>
-      <ShopPageContent />
+      <ShopPageContent {...props} />
     </Suspense>
   );
 }

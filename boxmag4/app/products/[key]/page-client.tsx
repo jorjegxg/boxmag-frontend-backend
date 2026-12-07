@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Minus, Plus, X, ZoomIn } from "lucide-react"
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLanguage } from "../../i18n/language-context";
+import { boxTypeTitle } from "../../i18n/box-type-title";
 import { useCurrency } from "../../currency/currency-context";
 import { B2b } from "../../global/components/b2b";
 import { NewsletterSubscribe } from "../../global/components/newsletter-subscribe";
@@ -50,7 +51,12 @@ type BoxTypeProductApi = {
   }>;
 };
 
-function ProductByKeyPageContent() {
+type ProductByKeyClientProps = {
+  /** Box type name from the server, shown as the h1 while the client loads. */
+  initialTitle?: string;
+};
+
+function ProductByKeyPageContent({ initialTitle }: ProductByKeyClientProps) {
   const params = useParams();
   const searchParams = useSearchParams();
   const { t } = useLanguage();
@@ -307,7 +313,13 @@ function ProductByKeyPageContent() {
               </div>
 
               <div className="space-y-4">
-                <div className="h-10 w-4/5 animate-pulse rounded bg-gray-200" />
+                {initialTitle ? (
+                  <h1 className="text-3xl font-extrabold leading-tight text-black">
+                    {boxTypeTitle(t, keyParam, initialTitle)}
+                  </h1>
+                ) : (
+                  <div className="h-10 w-4/5 animate-pulse rounded bg-gray-200" />
+                )}
                 <div className="h-5 w-1/2 animate-pulse rounded bg-gray-200" />
                 <div className="h-10 w-1/3 animate-pulse rounded bg-gray-200" />
                 <div className="h-16 w-2/3 animate-pulse rounded bg-gray-200" />
@@ -635,10 +647,10 @@ function ProductByKeyPageContent() {
   );
 }
 
-export default function ProductByKeyPage() {
+export default function ProductByKeyPage(props: ProductByKeyClientProps) {
   return (
     <Suspense fallback={null}>
-      <ProductByKeyPageContent />
+      <ProductByKeyPageContent {...props} />
     </Suspense>
   );
 }

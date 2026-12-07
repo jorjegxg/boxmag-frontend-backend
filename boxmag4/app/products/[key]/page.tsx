@@ -177,7 +177,7 @@ export default async function ProductByKeyPage({
           ]),
         ]}
       />
-      <ProductByKeyClient />
+      <ProductByKeyClient initialTitle={boxType.title} />
     </>
   );
 }

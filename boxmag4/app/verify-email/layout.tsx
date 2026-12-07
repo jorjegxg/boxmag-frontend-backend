@@ -5,7 +5,7 @@ import { buildMetadata } from "@/lib/seo";
 // but crawlable so Google can read the tag — see robots.ts.
 export const metadata: Metadata = buildMetadata({
   title: "Verify email",
-  description: "Confirm the email address for your Boxmag account.",
+  description: "Confirm the email address of your new Boxmag account to activate it, then sign in to order corrugated boxes and track your orders.",
   path: "/verify-email",
   noIndex: true,
 });

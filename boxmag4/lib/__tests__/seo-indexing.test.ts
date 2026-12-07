@@ -35,8 +35,8 @@ describe("INV-SEO-NOINDEX", () => {
     expect(rule.disallow).toEqual(["/admin/"]);
   });
 
-  it.each(PRIVATE_PAGES)("%s is noindex, nofollow", (path, meta) => {
-    expect(meta.robots).toEqual({ index: false, follow: false });
+  it.each(PRIVATE_PAGES)("%s is noindex, follow", (path, meta) => {
+    expect(meta.robots).toEqual({ index: false, follow: true });
     const canonical = String(meta.alternates?.canonical ?? "");
     expect(canonical.endsWith(path)).toBe(true);
   });

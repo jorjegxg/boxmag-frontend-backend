@@ -5,7 +5,7 @@ import { buildMetadata } from "@/lib/seo";
 // but crawlable so Google can read the tag — see robots.ts.
 export const metadata: Metadata = buildMetadata({
   title: "Mobile app preview",
-  description: "Boxmag mobile app interface preview.",
+  description: "Preview of the Boxmag mobile app interface: browsing corrugated boxes, choosing sizes and ordering packaging from your phone.",
   path: "/mobile-app-svg",
   noIndex: true,
 });

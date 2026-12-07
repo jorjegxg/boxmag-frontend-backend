@@ -4,7 +4,7 @@ import DeliveryClient from "./page-client";
 
 export const metadata: Metadata = buildMetadata({
   title: "Delivery of Goods — Shipping Times & Costs",
-  description: "How Boxmag ships your corrugated boxes: delivery times, shipping methods, pallet deliveries and costs across Europe.",
+  description: "How Boxmag ships your corrugated boxes: delivery times, courier and pallet shipping methods, and delivery costs to Romania and across Europe.",
   path: "/delivery",
 });
 

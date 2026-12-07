@@ -4,7 +4,7 @@ import BoxesFefcoClient from "./page-client";
 
 export const metadata: Metadata = buildMetadata({
   title: "FEFCO Boxes — Ready-Made Shipping Solutions",
-  description: "Boxmag's FEFCO box range: ready-made corrugated shipping boxes matched to common e-commerce product sizes.",
+  description: "Boxmag's FEFCO box range: ready-made corrugated shipping boxes (BoxFix, FEFCO 201, 427, 703, 710) in stock sizes for e-commerce, from 100 pcs.",
   path: "/boxesfefco",
 });
 

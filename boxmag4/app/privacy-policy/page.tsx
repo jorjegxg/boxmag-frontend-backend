@@ -4,7 +4,7 @@ import PrivacyPolicyClient from "./page-client";
 
 export const metadata: Metadata = buildMetadata({
   title: "Privacy Policy",
-  description: "How Boxmag collects, uses and protects your personal data, in line with GDPR.",
+  description: "How Boxmag (REKO PACKAGING) collects, uses, stores and protects your personal data when you shop or contact us, and your rights under the GDPR.",
   path: "/privacy-policy",
 });
 

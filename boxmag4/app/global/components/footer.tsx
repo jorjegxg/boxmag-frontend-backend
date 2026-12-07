@@ -127,8 +127,18 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/boxesfefco" className="hover:underline">
+                <Link href="/shop" className="hover:underline">
                   {t("footer.shop")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/boxesfefco" className="hover:underline">
+                  {t("footer.fefcoBoxes")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/corrugated-envelopes" className="hover:underline">
+                  {t("footer.envelopes")}
                 </Link>
               </li>
               <li>

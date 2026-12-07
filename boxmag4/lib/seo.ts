@@ -18,6 +18,14 @@ export const SITE_NAME = "Boxmag";
 const TITLE_MAX = 60;
 const DESCRIPTION_MAX = 160;
 
+/** 1200x630 share image used when a page has no image of its own. */
+export const DEFAULT_OG_IMAGE = {
+  url: "/og-image.jpg",
+  width: 1200,
+  height: 630,
+  alt: "Boxmag — corrugated cardboard boxes",
+} as const;
+
 export type SeoInput = {
   /** Page title without the site suffix — the template appends "| Boxmag". */
   title: string;
@@ -56,7 +64,9 @@ export function buildMetadata({
   const url = absoluteUrl(path);
   const safeTitle = truncate(title, TITLE_MAX);
   const safeDescription = truncate(description, DESCRIPTION_MAX);
-  const images = image ? [{ url: image }] : undefined;
+  // Every page gets an og:image (Ahrefs flags "Open Graph tags incomplete"
+  // otherwise). Root-relative URLs resolve against `metadataBase`.
+  const images = image ? [{ url: image }] : [DEFAULT_OG_IMAGE];
 
   return {
     title: safeTitle,
@@ -74,10 +84,13 @@ export function buildMetadata({
       card: "summary_large_image",
       title: safeTitle,
       description: safeDescription,
-      images: image ? [image] : undefined,
+      images: image ? [image] : [DEFAULT_OG_IMAGE.url],
     },
+    // noindex but *follow*: these pages carry the site header/footer, and
+    // "nofollow" would turn every one of those internal links into a
+    // nofollow link (Ahrefs: "nofollow outgoing internal links").
     robots: noIndex
-      ? { index: false, follow: false }
+      ? { index: false, follow: true }
       : {
           index: true,
           follow: true,

@@ -4,7 +4,7 @@ import RegulationsClient from "./page-client";
 
 export const metadata: Metadata = buildMetadata({
   title: "Terms & Regulations",
-  description: "The terms and conditions that apply to orders placed through the Boxmag online shop.",
+  description: "The terms and conditions for orders placed in the Boxmag online shop: ordering, prices, payment, delivery, withdrawal, warranty and complaints.",
   path: "/regulations",
 });
 
