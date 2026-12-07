@@ -17,10 +17,10 @@ export default function CorrugatedEnvelopesSection({
         <div className="relative flex justify-center lg:justify-start order-2 lg:order-1">
           <div className="bg-my-yellow rounded-3xl p-8 lg:p-10 w-full max-w-md aspect-square flex items-center justify-center overflow-hidden">
             <Image
-              src="/b2b/boxes/envelope.png"
+              src="/b2b/boxes/envelope-v4.png"
               alt="Corrugated cardboard envelopes with box form capabilities"
-              width={400}
-              height={500}
+              width={626}
+              height={1100}
               className="w-full h-full object-contain"
             />
           </div>

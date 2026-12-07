@@ -155,11 +155,11 @@ export default function CorrugatedEnvelopesPage() {
           <div className="flex justify-center lg:justify-end">
             <div className="bg-[#f0ab3c] rounded-[28px] p-8 w-full max-w-lg min-h-[320px] flex items-center justify-center">
               <Image
-                src="/b2b/boxes/envelope.png"
+                src="/b2b/boxes/envelope-v4.png"
                 alt={t("envelopes.imageAlt")}
-                width={360}
-                height={420}
-                className="w-full max-w-[360px] h-auto object-contain"
+                width={626}
+                height={1100}
+                className="h-auto w-auto max-h-[380px] max-w-full object-contain"
               />
             </div>
           </div>
