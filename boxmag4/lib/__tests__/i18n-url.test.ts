@@ -88,6 +88,13 @@ describe("proxy language routing (INV-I18N-URL)", () => {
     expect(response.cookies.get(LANGUAGE_COOKIE)).toBeUndefined();
   });
 
+  it("rewrites to the plain-HTTP origin behind an HTTPS proxy (nginx)", async () => {
+    const headers = new Headers({ "user-agent": BROWSER_UA, "x-forwarded-proto": "https" });
+    const behindNginx = new NextRequest("https://boxmag.test/ro/shop", { headers });
+    const response = await proxy(behindNginx);
+    expect(response.headers.get("x-middleware-rewrite")).toBe("http://boxmag.test/shop");
+  });
+
   it("serves /de as the German home page", async () => {
     const response = await proxy(request("/de"));
     expect(response.headers.get("x-middleware-rewrite")).toBe("https://boxmag.test/");

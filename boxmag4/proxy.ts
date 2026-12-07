@@ -152,6 +152,12 @@ function handleLocalePrefix(request: NextRequest): NextResponse | null {
     return NextResponse.redirect(url, 308);
   }
 
+  // Next serves a rewrite internally only when its origin equals the server's
+  // own plain-HTTP origin. Behind nginx, nextUrl takes `https` from
+  // X-Forwarded-Proto, and Next would then proxy the request to itself over
+  // TLS ("Failed to proxy https://localhost:…", EPROTO → 500).
+  url.protocol = "http:";
+
   const response = NextResponse.rewrite(url, {
     request: { headers: requestHeadersWithLanguage(request, language) },
   });
