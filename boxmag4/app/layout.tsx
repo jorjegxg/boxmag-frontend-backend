@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { DevBanner } from "./global/components/dev-banner";
 import { Footer } from "./global/components/footer";
 import { PaymentNotice } from "./global/components/payment-notice";
 import { Header } from "./global/components/header";
@@ -60,6 +61,7 @@ export default async function RootLayout({
       >
         <JsonLd data={[organizationSchema(), webSiteSchema()]} />
         <Providers initialLanguage={initialLanguage}>
+          <DevBanner />
           <PaymentNotice />
           <TopBar />
           <Header />

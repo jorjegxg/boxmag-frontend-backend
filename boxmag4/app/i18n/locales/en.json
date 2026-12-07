@@ -5,6 +5,7 @@
   "topBar.language": "Language",
   "topBar.shippingTo": "Shipping to",
   "topBar.currency": "Currency",
+  "devBanner.message": "This website is still under development — some features may not be fully available.",
   "header.searchPlaceholder": "Search products...",
   "header.searchAria": "Search products",
   "header.cart": "Cart",
