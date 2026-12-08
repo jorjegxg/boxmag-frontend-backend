@@ -24,7 +24,7 @@ Quick-reference for AI agents working in the Boxmag monorepo. For local setup an
 | MinIO API | 9000 |
 | MinIO Console | 9001 |
 
-**i18n:** Cookie-based (`boxmag.language`), not file-based locales. Middleware redirects `/ro/*` and `/de/*` to unprefixed paths and sets the language cookie. Use `useLanguage()` in components.
+**i18n:** URL-based (INV-I18N-URL). English is unprefixed, Romanian is `/ro/*`, German is `/de/*`. `proxy.ts` rewrites the prefixed URLs onto the same page files (no `[lang]` folder) and passes the language in the `x-boxmag-language` request header; server code reads it with `getRequestLanguage()` (`lib/i18n-server.ts`). The `boxmag.language` cookie only remembers the last language: an unprefixed URL redirects to `/ro` or `/de` when the cookie (or, on a first visit, a non-bot browser's `Accept-Language`) says so. Crawlers are never redirected. Use `useLanguage()` for text, and import `Link` / `useRouter` / `usePathname` from `@/app/i18n/navigation` (not `next/link` / `next/navigation`) so internal links keep the prefix. Page titles and descriptions per language live in `lib/seo-pages.ts`; every indexable page emits hreflang alternates and the sitemap lists all three versions. `/admin` and `/api` exist only unprefixed (`/ro/admin` → 308 `/admin`).
 
 **Global shell:** `boxmag4/app/layout.tsx` wraps all public pages with `Providers`, `TopBar`, `Header`, `Footer`. Admin uses a minimal layout at `boxmag4/app/admin/layout.tsx` (`lang="ro"`).
 
@@ -41,6 +41,10 @@ Quick-reference for AI agents working in the Boxmag monorepo. For local setup an
 **Admin API access:** Backend accepts admin cookie or `Authorization: Bearer <ADMIN_API_TOKEN>` / `x-admin-token` header (`requireAdmin` middleware).
 
 **Customer API access:** `requireUser` middleware reads `boxmag-user-session`. Orders can also be scoped via `?email=` with `requireAdminOrUserEmail`.
+
+**Session invalidation:** the customer cookie signature covers a stamp of the user's current `password_hash` (`services/user-credential-stamp.ts`), looked up on every authenticated request — a password reset logs out all older sessions (`INV-SESSION-RESET`). Backend tests stub that lookup globally in `src/__tests__/setup.ts`.
+
+**Client IP for Next rate limits:** always `getClientIp()` from `boxmag4/lib/rate-limit.ts` (X-Real-IP / last X-Forwarded-For entry) — never the first X-Forwarded-For entry.
 
 **Password reset:** `/forgot-password` → emailed link → `/reset-password?token=`. Only the sha256 hash is stored (`users.password_reset_token_hash`), cleared on use.
 
@@ -70,12 +74,12 @@ Quick-reference for AI agents working in the Boxmag monorepo. For local setup an
 ### Admin
 
 ```
-/admin/login → /admin (hub) → /admin/orders | /admin/box-types | /admin/shipping-methods | /admin/messages
+/admin/login → /admin (hub) → /admin/orders | /admin/box-types | /admin/shipping-methods | /admin/messages | /admin/customers | /admin/newsletter
                               → /admin/orders/[id] | /admin/box-types/[id]/edit | /admin/messages/[id]
 ```
 
 - UI is in Romanian
-- Protected by `boxmag4/middleware.ts`
+- Protected by `boxmag4/proxy.ts`
 - Shared nav in `boxmag4/app/admin/components/AdminNav.tsx`
 
 ---
@@ -96,7 +100,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** Newsletter may call `POST /api/newsletter/subscribe`. Product highlights may link to `/shop` or product pages.
 
-**Gotchas:** Heavy i18n usage; test all three languages via cookie, not URL prefix.
+**Gotchas:** Heavy i18n usage; test all three languages via URL: `/`, `/ro`, `/de`.
 
 ---
 
@@ -128,17 +132,17 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 ---
 
-### `/boxesfetco` — BoxFix product line
+### `/boxesfefco` — BoxFix product line
 
 **Purpose:** Landing page for the BoxFix e-commerce box product line.
 
 **What to expect:** Static marketing content plus `ProductsTable` for that line. Training video section.
 
-**Key files:** `boxmag4/app/boxesfetco/page.tsx`, `ProductsTable`, `TrainingProductVideoSection`
+**Key files:** `boxmag4/app/boxesfefco/page.tsx`, `ProductsTable`, `TrainingProductVideoSection`
 
 **Backend/API:** Product table may fetch box types filtered client-side.
 
-**Gotchas:** Product-line-specific page; not the main `/shop` catalog.
+**Gotchas:** Product-line-specific page; not the main `/shop` catalog. The old misspelled URL `/boxesfetco` 308-redirects here (`next.config.ts`).
 
 ---
 
@@ -146,7 +150,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Purpose:** Landing page for corrugated envelope products.
 
-**What to expect:** Similar to `/boxesfetco` but for envelopes. `ProductsTable` + product images.
+**What to expect:** Similar to `/boxesfefco` but for envelopes. `ProductsTable` + product images.
 
 **Key files:** `boxmag4/app/corrugated-envelopes/page.tsx`
 
@@ -199,7 +203,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** None.
 
-**Gotchas:** Disallowed in `robots.ts`. No cart clearing here.
+**Gotchas:** `noindex` (layout.tsx), crawlable. No cart clearing here.
 
 ---
 
@@ -229,7 +233,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 - `POST /api/orders` (B2B order creation)
 - Next.js `/api/vat-lookup`
 
-**Gotchas:** Merges data from both business stores. On success, navigates to `/business/order-success` with session payload. Disallowed in `robots.ts`.
+**Gotchas:** Merges data from both business stores. On success, navigates to `/business/order-success` with session payload. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -261,7 +265,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 - `GET /api/orders?email=`
 - Next.js `/api/vat-lookup`
 
-**Gotchas:** Auth is client-side `localStorage` + cookie. Page loads when logged out but tabs require login. Disallowed in `robots.ts`.
+**Gotchas:** Auth is client-side `localStorage` + cookie. Page loads when logged out but tabs require login. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -291,7 +295,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** `POST /api/auth/register` → sends verification email
 
-**Gotchas:** Account is not active until email verified via `/verify-email`. Disallowed in `robots.ts`.
+**Gotchas:** Account is not active until email verified via `/verify-email`. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -305,7 +309,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** `GET /api/auth/verify-email?token=`
 
-**Gotchas:** Token expires per `VERIFICATION_EXPIRES_MINUTES`. Disallowed in `robots.ts`.
+**Gotchas:** Token expires per `VERIFICATION_EXPIRES_MINUTES`. `noindex` (layout.tsx), crawlable.
 
 ---
 
@@ -383,7 +387,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Purpose:** How to buy guide including SWIFT/bank details.
 
-**What to expect:** Static i18n content with copy-to-clipboard for SWIFT code.
+**What to expect:** Static i18n content with copy-to-clipboard for SWIFT code. Lists only the real payment methods (card via Stripe, bank transfer); the EUR IBAN is shown when `NEXT_PUBLIC_BANK_IBAN_EUR` is set.
 
 **Key files:** `boxmag4/app/how-to-buy/page.tsx`
 
@@ -453,7 +457,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Purpose:** Landing panou cu linkuri către secțiunile admin.
 
-**What to expect:** Romanian UI. Carduri către Comenzi, Tipuri de cutii, Metode de livrare. Nav comună pe toate paginile admin (except login).
+**What to expect:** Redirect la `/admin/orders`. Nav comună pe toate paginile admin (except login), cu buton „Deconectare” (`DELETE /api/admin/auth`).
 
 **Key files:** `boxmag4/app/admin/page.tsx`, `boxmag4/app/admin/components/AdminNav.tsx`
 
@@ -465,15 +469,15 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 ### `/admin/orders` — Admin orders list
 
-**Purpose:** Listă comenzi cu status și paginare.
+**Purpose:** Listă comenzi cu status și paginare server-side.
 
-**What to expect:** Tabel comenzi; click pe rând → detaliu.
+**What to expect:** Taburi „Active” / „Arhivate” (`?view=arhivate`); căutare (ORD-xxxx / nume / companie / email), filtre status + plată, toggle „Arată plățile abandonate”; buton Arhivează / Restaurează pe fiecare rând; click pe rând → detaliu.
 
 **Key files:** `boxmag4/app/admin/orders/page.tsx`, `admin-ro.ts`
 
-**Backend/API:** `GET /api/orders`, `PATCH /api/orders/:id/status`
+**Backend/API:** `GET /api/orders?page&pageSize&q&status&paymentStatus&includeAbandoned&archived`, `PATCH /api/orders/:id/status`, `PATCH /api/orders/:id/archive`
 
-**Gotchas:** Back-linkurile din detaliu duc aici, nu pe hub.
+**Gotchas:** Back-linkurile din detaliu duc aici, nu pe hub (pe tabul „Arhivate” dacă comanda e arhivată). Arhivarea e doar pentru admin; clientul își vede în continuare comanda.
 
 ---
 
@@ -513,9 +517,33 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Key files:** `boxmag4/app/admin/messages/page.tsx`, `boxmag4/app/admin/components/AdminNav.tsx`
 
-**Backend/API:** `GET /api/contact` (admin)
+**Backend/API:** `GET /api/contact?page&pageSize&q&status` (admin)
 
 **Gotchas:** Mesajele sunt persistate de backend, nu de ruta Next `/api/contact` (aceea doar forwardează).
+
+---
+
+### `/admin/customers` — Admin customers
+
+**Purpose:** Listă conturi client (nume, companie, TVA, telefon, nr. comenzi, stare).
+
+**Key files:** `boxmag4/app/admin/customers/page.tsx`, `boxmag4/app/admin/components/admin-list.tsx`
+
+**Backend/API:** `GET /api/customers?page&pageSize&q` (admin)
+
+**Gotchas:** Read-only. Nu expune coloane de parolă/token.
+
+---
+
+### `/admin/newsletter` — Admin newsletter subscribers
+
+**Purpose:** Abonați newsletter (implicit doar activi) + export CSV.
+
+**Key files:** `boxmag4/app/admin/newsletter/page.tsx`
+
+**Backend/API:** `GET /api/newsletter/subscribers?page&pageSize&q&status` (admin), `?format=csv` pentru export
+
+**Gotchas:** Export-ul ia toate rândurile care corespund filtrelor (fără paginare).
 
 ---
 
@@ -538,7 +566,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 ### `/admin/orders/[id]` — Admin order detail
 
-**Purpose:** View and manage a single order: status, payment, send offer email, download attachment.
+**Purpose:** View and manage a single order: status, payment, send offer email, download attachment, archive / restore.
 
 **What to expect:** Full order detail with admin actions. Romanian labels.
 
@@ -574,6 +602,20 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 ---
 
+### `/newsletter/unsubscribe` — Newsletter unsubscribe
+
+**Purpose:** Dezabonare din linkul semnat din emailuri (`?email=&token=`).
+
+**What to expect:** Buton de confirmare explicit (nu dezabonează la încărcare). Link invalid → mesaj de eroare.
+
+**Key files:** `boxmag4/app/newsletter/unsubscribe/page.tsx`, `boxmag-backend/src/services/newsletter-token.ts`
+
+**Backend/API:** `POST /api/newsletter/unsubscribe`
+
+**Gotchas:** Token = HMAC pe email cu `USER_SESSION_SECRET` (schimbarea secretului invalidează linkurile vechi). `noindex` (layout.tsx), crawlable.
+
+---
+
 ### `/mobile-app-svg` — Mobile UI mockup
 
 **Purpose:** Internal page displaying a static SVG mobile app mockup.
@@ -584,7 +626,7 @@ Each section follows: **Purpose → What to expect → Key files → Backend/API
 
 **Backend/API:** None.
 
-**Gotchas:** Disallowed in `robots.ts`. Not a real mobile app.
+**Gotchas:** `noindex` (layout.tsx), crawlable. Not a real mobile app.
 
 ---
 
@@ -599,7 +641,7 @@ These live in `boxmag4/app/api/` and run on the frontend server:
 | `/api/geocode` | GET | Address geocoding (Google/Nominatim) | Public |
 | `/api/vat-lookup` | GET/POST | VAT/VIES/ANAF company lookup | Public |
 
-**Also:** `app/sitemap.xml/route.ts` generates dynamic sitemap; `app/robots.ts` configures crawl rules.
+**Also:** `app/sitemap.xml/route.ts` generates dynamic sitemap; `app/robots.ts` blocks only `/admin/`. Private pages (account, checkout, registration, password reset, verify-email, order-summary, B2B order-success, newsletter unsubscribe, mobile-app-svg) stay out of Google via `buildMetadata({ noIndex: true })` in their `layout.tsx` — never add them to robots `Disallow`, or Google cannot read the `noindex`.
 
 ---
 
@@ -629,9 +671,10 @@ Rate-limited via `authRateLimiter` in `app.ts`.
 
 ### `/api/orders` (`orders.route.ts`)
 - `GET /` — Admin or `?email=` scoped user
-- `POST /` — Public B2B order creation
+- `POST /` — Public B2B order creation (`orderCreateRateLimiter`, 10 / 15 min per IP, mounted in `app.ts` before the JSON parser)
 - `GET /:orderId`, `GET /:orderId/attachment` — Admin or email-scoped
 - `PATCH /:orderId/status`, `PATCH /:orderId/payment-status` — Admin
+- `PATCH /:orderId/archive` — Admin; `{ archived: boolean }` sets/clears `archived_at` (status untouched). List filter `?archived=true|false` is opt-in
 - `POST /:orderId/send-offer`, `GET /offer-senders` — Admin
 
 ### `/api/payments` (`payments.route.ts`)
@@ -647,19 +690,24 @@ Rate-limited via `authRateLimiter` in `app.ts`.
 - `POST /`, `PUT|DELETE /:shippingMethodId` — Admin
 
 ### `/api/newsletter` (`newsletter.route.ts`)
-- `POST /subscribe` — Public
+- `POST /subscribe` — Public (re-abonarea golește `unsubscribed_at`)
+- `POST /unsubscribe` — Public, cere token HMAC (body JSON sau query pentru one-click RFC 8058)
+- `GET /subscribers` — Admin; listă / `?format=csv`
+
+### `/api/customers` (`customers.route.ts`)
+- `GET /` — Admin; conturi client cu nr. comenzi, căutare + paginare
 
 ### `/api/exchange-rate` (`exchange-rate.route.ts`)
 - `GET /eur-ron` — EUR→RON rate (BNR XML, 1h cache)
 
 ### `/api/contact` (`contact.route.ts`)
 - `POST /` — Public; persists a submission into `contact_messages` (called server-to-server by the Next `/api/contact` route, not by the browser)
-- `GET /` — Admin; inbox list
+- `GET /` — Admin; inbox list (`q`, `status`, paginare opțională)
 - `GET /:id` — Admin; message detail
 - `GET /reply-senders` — Admin; configured sender addresses (`info` / `b2b` / `orders`)
 - `POST /:id/reply` — Admin; sends the reply email and sets `status = 'replied'`
 
-Rate-limited via `publicFormRateLimiter` in `app.ts`.
+Public `POST /` is rate-limited via `contactSubmitRateLimiter` (on the route, not in `app.ts`); requests carrying the admin credential — the Next server and the admin inbox — are exempt.
 
 **Stripe webhook** is mounted in `boxmag-backend/src/app.ts` before JSON body parser (requires raw body).
 
@@ -692,13 +740,34 @@ Schema: `boxmag-backend/db/reset_and_seed.sql` (+ ordered migrations in `boxmag-
 | `addresses` | Saved customer addresses |
 | `shipping_methods` | Checkout shipping options |
 | `contact_messages` | Contact form submissions + admin replies |
-| `newsletter_subscribers` | Newsletter |
+| `newsletter_subscribers` | Newsletter (`consent`, `unsubscribed_at`) |
 | `schema_migrations` | Applied migration filenames (created by `db/migrate.sh`) |
 
 Password reset uses columns on `users` (`password_reset_token_hash`, `password_reset_expires_at`), not a separate table.
 
 **Order statuses:** `new`, `in progress`, `completed`  
 **Payment statuses:** `pending`, `paid`, `failed`
+
+---
+
+## Live instance on the VPS (host-run `next dev`, no Docker)
+
+Since 2026-11-12 **boxmag.eu itself is served by the hot-reload instance** (owner's choice): every saved file in `/opt/boxmag-dev` is live on the public site immediately.
+
+| What | Where |
+|------|-------|
+| Code (edits go live instantly) | `/opt/boxmag-dev` — git worktree, branch `dev`, own `.env` |
+| Frontend | `boxmag-dev-frontend.service` → `next dev` on `127.0.0.1:3016` → `boxmag.eu` |
+| Backend | `boxmag-dev-backend.service` → `ts-node-dev` on `127.0.0.1:3015` → `api.boxmag.eu` |
+| Database | live `boxmag4` in the `boxmag4-mysql` container (MySQL + MinIO stay in Docker) |
+| Docker app containers | `boxmag4-frontend` / `boxmag4-backend` are **stopped** (kept for rollback) |
+| nginx | `/etc/nginx/sites-available/boxmag` (HMR websocket is `/_next/hmr`) |
+
+- Logs: `journalctl -u boxmag-dev-frontend -f` / `-u boxmag-dev-backend -f`. Restart the units after `.env` or `next.config.ts` changes, not after code edits.
+- A syntax error saved here breaks the public site until fixed — keep edits small and check the page after each one.
+- Both units have `MemoryMax` caps (4 GB host) — do not remove them.
+- Rollback to Docker production: `cp /root/nginx-boxmag.bak-docker /etc/nginx/sites-available/boxmag && nginx -t && systemctl reload nginx && docker start boxmag4-backend boxmag4-frontend`.
+- `scripts/deploy.sh` would rebuild and start the Docker app on `:3005`/`:3006`, which nginx no longer routes to — do not run it while this mode is active.
 
 ---
 
@@ -711,15 +780,17 @@ Password reset uses columns on `users` (`password_reset_token_hash`, `password_r
 - Use backend port **3005** (not 4000 from code default)
 - Run backend tests: `cd boxmag-backend && npm test` (Vitest)
 - Run frontend unit tests: `cd boxmag4 && npm test` (Vitest)
+- Lint frontend: `cd boxmag4 && npm run lint` (0 errors required in CI)
 - Run e2e tests: `cd boxmag4 && npx cypress run` (Cypress)
 - Run all unit tests from root: `npm test`
-- Production redeploy: **only** [`scripts/deploy.sh`](scripts/deploy.sh) (or GH Actions → that script). Schema changes: add a numbered file under `boxmag-backend/db/migrations/` and mirror into `reset_and_seed.sql` for fresh local DBs; deploy runs `db:migrate`
+- Production redeploy: **only** [`scripts/deploy.sh`](scripts/deploy.sh) (or GH Actions → that script); it runs [`scripts/backup.sh`](scripts/backup.sh) before migrations. Schema changes: add a numbered file under `boxmag-backend/db/migrations/` and mirror into `reset_and_seed.sql` for fresh local DBs; deploy runs `db:migrate`
 
 ### Don't
 
 - Commit `.next/`, `.env`, or MinIO artifacts
 - Move contact **email sending** to the backend — it lives in Next.js `/api/contact` (Nodemailer). That route also forwards the payload to backend `POST /api/contact` for persistence (best-effort); the admin inbox reads from the backend
-- Assume route-based i18n (`/ro/about` redirects to `/about`)
+- Hard-code internal links with `next/link` or `next/navigation`'s router in public pages: they drop the `/ro` / `/de` prefix (the proxy then redirects, but crawlers see the wrong-language link). Use `@/app/i18n/navigation`.
+- Add a page without its `en`/`ro`/`de` entry in `lib/seo-pages.ts`
 - Break B2B flow guards on `/order-summary` or `/business/order-success`
 - Manually change payment status for Stripe orders in admin
 - **Never wipe a live DB** — `reset_and_seed.sql` / `db:reset` / MinIO `--purge` are local/dev only. Wipe scripts refuse `NODE_ENV=production` unless `ALLOW_PROD_WIPE=1`. Empty-host bootstrap only: `ALLOW_PROD_WIPE=1 bash scripts/run-production.sh`
@@ -741,7 +812,7 @@ Password reset uses columns on `users` (`password_reset_token_hash`, `password_r
 | `boxmag-backend/src/__tests__/` | Vitest + Supertest | Auth, orders, payments, exchange rate, middleware |
 | `boxmag4/` (`npm test`) | Vitest + RTL | Stores, guards, Next API handlers |
 | `boxmag4/cypress/` | Cypress | E2E flows (B2C, B2B, account, admin) |
-| `.github/workflows/test.yml` | CI | Unit BE+FE + build; smoke pe `workflow_dispatch` |
+| `.github/workflows/test.yml` | CI | Unit BE+FE + BE typecheck + FE lint + build; smoke pe `workflow_dispatch` |
 
 ```bash
 cd boxmag-backend && npm test

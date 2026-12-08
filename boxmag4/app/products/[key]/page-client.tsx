@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Minus, Plus, X, ZoomIn } from "lucide-react"
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLanguage } from "../../i18n/language-context";
+import { boxTypeTitle } from "../../i18n/box-type-title";
 import { useCurrency } from "../../currency/currency-context";
 import { B2b } from "../../global/components/b2b";
 import { NewsletterSubscribe } from "../../global/components/newsletter-subscribe";
@@ -15,7 +16,6 @@ import { FaCheck } from "react-icons/fa";
 import { normalizeImageUrl } from "@/app/utils/normalize-image-url";
 import type { PriceTier } from "../../types/product";
 
-const BOXES_PER_PALLET = 9000;
 const imageRequestCache = new Set<string>();
 
 type BoxTypeApi = {
@@ -37,6 +37,7 @@ type BoxTypeProductApi = {
   boxTypeId: number;
   itemNo: string;
   productName: string;
+  palletPcs?: number;
   internalDimensionsMM?: {
     l: number;
     w: number;
@@ -50,7 +51,12 @@ type BoxTypeProductApi = {
   }>;
 };
 
-function ProductByKeyPageContent() {
+type ProductByKeyClientProps = {
+  /** Box type name from the server, shown as the h1 while the client loads. */
+  initialTitle?: string;
+};
+
+function ProductByKeyPageContent({ initialTitle }: ProductByKeyClientProps) {
   const params = useParams();
   const searchParams = useSearchParams();
   const { t } = useLanguage();
@@ -65,11 +71,11 @@ function ProductByKeyPageContent() {
   const [loadState, setLoadState] = useState<
     "idle" | "loading" | "error" | "notFound" | "ready"
   >("idle");
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [allProducts, setAllProducts] = useState<BoxTypeProductApi[]>([]);
   const [productName, setProductName] = useState("");
   const [itemNo, setItemNo] = useState("");
   const [sizeLabel, setSizeLabel] = useState("");
+  const [palletPcs, setPalletPcs] = useState(0);
   const [imageUrls, setImageUrls] = useState<string[]>(["/placeholders/box4.png"]);
   const [selectedProductPrices, setSelectedProductPrices] = useState<PriceTier[]>([]);
   const [firstWithTax, setFirstWithTax] = useState<number | null>(null);
@@ -99,6 +105,7 @@ function ProductByKeyPageContent() {
     setProductName(String(product.productName ?? ""));
     setItemNo(String(product.itemNo ?? ""));
     setSizeLabel(formatSizeLabel(product));
+    setPalletPcs(Math.max(0, Math.floor(Number(product.palletPcs ?? 0)) || 0));
     setImageUrls(normalizedImageUrls.length > 0 ? normalizedImageUrls : ["/placeholders/box4.png"]);
     setSelectedProductPrices(shopPrices);
     setFirstWithTax(
@@ -119,7 +126,6 @@ function ProductByKeyPageContent() {
 
     const load = async () => {
       setLoadState("loading");
-      setLoadError(null);
 
       try {
         const boxTypesResponse = await fetch(`${backendBaseUrl}/api/box-types`, {
@@ -194,9 +200,8 @@ function ProductByKeyPageContent() {
         setAllProducts(products);
         applyProductSelection(product, gallery);
         setLoadState("ready");
-      } catch (error) {
+      } catch {
         if (cancelled || controller.signal.aborted) return;
-        setLoadError(error instanceof Error ? error.message : "Failed to load product");
         setLoadState("error");
       }
     };
@@ -294,7 +299,7 @@ function ProductByKeyPageContent() {
         <main className="w-full bg-[#f8f8f8] px-4 py-8 lg:px-12">
           <section className="mx-auto max-w-7xl rounded-3xl border border-black/10 bg-white p-4 shadow-sm lg:p-8">
             <div className="mb-5 h-4 w-2/3 animate-pulse rounded bg-gray-200" />
-            <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr_260px]">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_1fr_260px]">
               <div>
                 <div className="h-[320px] w-[423px] max-w-full animate-pulse rounded-2xl border border-gray-200 bg-gray-200" />
                 <div className="mt-5 flex flex-wrap gap-3">
@@ -308,7 +313,13 @@ function ProductByKeyPageContent() {
               </div>
 
               <div className="space-y-4">
-                <div className="h-10 w-4/5 animate-pulse rounded bg-gray-200" />
+                {initialTitle ? (
+                  <h1 className="text-3xl font-extrabold leading-tight text-black">
+                    {boxTypeTitle(t, keyParam, initialTitle)}
+                  </h1>
+                ) : (
+                  <div className="h-10 w-4/5 animate-pulse rounded bg-gray-200" />
+                )}
                 <div className="h-5 w-1/2 animate-pulse rounded bg-gray-200" />
                 <div className="h-10 w-1/3 animate-pulse rounded bg-gray-200" />
                 <div className="h-16 w-2/3 animate-pulse rounded bg-gray-200" />
@@ -346,7 +357,7 @@ function ProductByKeyPageContent() {
       <div>
         <B2b />
         <main className="w-full bg-[#f8f8f8] px-4 py-8 lg:px-12">
-          <p className="mx-auto max-w-7xl text-sm text-red-600">{loadError}</p>
+          <p className="mx-auto max-w-7xl text-sm text-red-600">{t("productTable.loadError")}</p>
         </main>
         <NewsletterSubscribe />
       </div>
@@ -375,7 +386,7 @@ function ProductByKeyPageContent() {
             {productName} {sizeLabel}
           </p>
 
-          <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr_260px]">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_1fr_260px]">
             <div>
               <button
                 type="button"
@@ -497,16 +508,18 @@ function ProductByKeyPageContent() {
                   </div>
                 </div>
 
-                <div>
-                  <p className="mb-2 text-sm font-semibold text-gray-700">{t("productDemo.addPallet")}</p>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((prev) => prev + BOXES_PER_PALLET)}
-                    className="w-full rounded-xl bg-black px-4 py-3 text-base font-bold text-white hover:bg-black/90"
-                  >
-                    + {BOXES_PER_PALLET}
-                  </button>
-                </div>
+                {palletPcs > 0 ? (
+                  <div>
+                    <p className="mb-2 text-sm font-semibold text-gray-700">{t("productDemo.addPallet")}</p>
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((prev) => prev + palletPcs)}
+                      className="w-full rounded-xl bg-black px-4 py-3 text-base font-bold text-white hover:bg-black/90"
+                    >
+                      + {palletPcs}
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               <button
@@ -634,10 +647,10 @@ function ProductByKeyPageContent() {
   );
 }
 
-export default function ProductByKeyPage() {
+export default function ProductByKeyPage(props: ProductByKeyClientProps) {
   return (
     <Suspense fallback={null}>
-      <ProductByKeyPageContent />
+      <ProductByKeyPageContent {...props} />
     </Suspense>
   );
 }

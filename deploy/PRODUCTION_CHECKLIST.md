@@ -12,7 +12,7 @@ Backend `assertProductionEnv()` refuses to start unless these hold when `NODE_EN
 | `DB_PASSWORD` | Strong; not empty / `change-me-*` |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | Strong (compose requires them) |
 | `MINIO_ROOT_PASSWORD` | Strong; not `change-me-*` |
-| `ADMIN_PASSWORD` | Strong; not `change-me-*` |
+| `ADMIN_PASSWORD` | Strong; not `change-me-*`; **min. 12 characters** (backend refuses to start otherwise) |
 | `USER_SESSION_SECRET` | Dedicated secret (required; no `ADMIN_PASSWORD` fallback in prod) |
 | `STRIPE_SECRET_KEY` | Live key `sk_live_…`, **or** `sk_test_…` with `STRIPE_ALLOW_TEST_KEYS=1` |
 | `STRIPE_ALLOW_TEST_KEYS` | Set `1` only for production host still on Stripe test mode; remove before go-live |
@@ -72,3 +72,22 @@ Do **not** run `reset_and_seed.sql` on a live database.
 3. Pay test/live → webhook marks paid → success page shows order number
 4. Admin login + open an order; attachment download works via API (not public MinIO URL)
 5. Guest registration CTA on success still prefills email
+
+## Backup
+
+`scripts/deploy.sh` face backup automat înainte de migrări (`SKIP_BACKUP=1` îl sare). Plus cron zilnic:
+
+```bash
+15 3 * * * cd /opt/boxmag && BACKUP_DIR=/var/backups/boxmag bash scripts/backup.sh >> /var/log/boxmag-backup.log 2>&1
+```
+
+- `mysql-<ts>.sql.gz` = `mysqldump --single-transaction`; `minio-<ts>.tar.gz` = volumul `/data` al MinIO.
+- Retenție `BACKUP_RETENTION_DAYS` (default 14). Copiază `BACKUP_DIR` **în afara serverului** (rclone / S3 / alt host).
+- Restore (pe un host gol sau după incident, nu peste date bune):
+
+```bash
+gunzip -c mysql-<ts>.sql.gz | docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" boxmag4-mysql mysql -uroot
+docker run --rm --volumes-from boxmag4-minio -v "$PWD":/backup alpine tar xzf /backup/minio-<ts>.tar.gz -C /
+```
+
+- Testează un restore pe local măcar o dată pe lună.

@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { buildMetadata } from "@/lib/seo";
+import { getRequestLanguage, tServer } from "@/lib/i18n-server";
+import { withLocalePrefix } from "@/app/i18n/routing";
+import type { Language } from "@/app/i18n/translations";
 import { breadcrumbSchema, productSchema } from "@/lib/schema";
 import { getShopPriceTiers } from "@/app/constants/price-tiers";
 import { normalizeImageUrl } from "@/app/utils/normalize-image-url";
@@ -46,8 +50,12 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 /**
  * There is no by-key endpoint on the backend, so resolve the key from the list
  * the same way the client page does (`page-client.tsx`).
+ * `null` = backend unreachable (let the client page retry); `"not-found"` =
+ * catalog loaded and no active box type has this key (real 404).
  */
-async function resolveBoxType(key: string): Promise<ResolvedBoxType | null> {
+async function resolveBoxType(
+  key: string,
+): Promise<ResolvedBoxType | "not-found" | null> {
   const backendBaseUrl = getSitemapBackendBaseUrl();
 
   const listPayload = await fetchJson<{ ok?: boolean; data?: BoxTypeApi[] }>(
@@ -59,7 +67,7 @@ async function resolveBoxType(key: string): Promise<ResolvedBoxType | null> {
   const boxType = listPayload.data.find(
     (candidate) => candidate.key === decodedKey && candidate.isActive,
   );
-  if (!boxType) return null;
+  if (!boxType) return "not-found";
 
   const productsPayload = await fetchJson<{
     ok?: boolean;
@@ -75,13 +83,80 @@ async function resolveBoxType(key: string): Promise<ResolvedBoxType | null> {
   };
 }
 
-function describe(boxType: BoxTypeApi, products: BoxTypeProductApi[]): string {
+/** Box type name in the page language (`boxTypes.<key>` in locales), else the DB title. */
+function localizedTitle(boxType: BoxTypeApi, language: Language): string {
+  const translationKey = `boxTypes.${boxType.key}`;
+  const translated = tServer(language, translationKey);
+  return translated === translationKey ? boxType.title : translated;
+}
+
+/** Drops trailing sentences until the text fits Google's ~160-char snippet. */
+function fitDescription(text: string, max = 160): string {
+  let result = text;
+  while (result.length > max) {
+    const cut = result.lastIndexOf(". ", result.length - 2);
+    if (cut <= 0) break;
+    result = result.slice(0, cut + 1);
+  }
+  return result;
+}
+
+function describe(
+  title: string,
+  products: BoxTypeProductApi[],
+  language: Language,
+): string {
+  return fitDescription(describeFull(title, products, language));
+}
+
+function describeFull(
+  title: string,
+  products: BoxTypeProductApi[],
+  language: Language,
+): string {
   const sizes = products.length;
+
+  if (language === "ro") {
+    const sizeText =
+      sizes > 0
+        ? `${sizes} ${sizes === 1 ? "dimensiune" : "dimensiuni"} pe stoc`
+        : "dimensiuni pe stoc";
+    return `${title} din carton ondulat — ${sizeText}, prețuri pe praguri de la 100 buc. și livrare în toată Europa. Comandă online de la Boxmag.`;
+  }
+
+  if (language === "de") {
+    const sizeText =
+      sizes > 0
+        ? `${sizes} ${sizes === 1 ? "Lagergröße" : "Lagergrößen"}`
+        : "Lagergrößen";
+    return `${title} aus Wellpappe — ${sizeText}, Staffelpreise ab 100 Stück und Lieferung in ganz Europa. Jetzt online bei Boxmag bestellen.`;
+  }
+
   const sizeText =
     sizes > 0 ? `${sizes} stock ${sizes === 1 ? "size" : "sizes"}` : "stock sizes";
-
-  return `${boxType.title} in corrugated cardboard — ${sizeText}, tiered pricing from 100 pcs and delivery across Europe. Order online from Boxmag.`;
+  return `${title} in corrugated cardboard — ${sizeText}, tiered pricing from 100 pcs and delivery across Europe. Order online from Boxmag.`;
 }
+
+const FALLBACK_TEXT: Record<Language, { title: string; description: string; suffix: string }> = {
+  en: {
+    title: "Corrugated Box",
+    description:
+      "Corrugated cardboard boxes from Boxmag — stock sizes, tiered pricing and delivery across Europe.",
+    suffix: "Corrugated Boxes",
+  },
+  ro: {
+    title: "Cutie din carton ondulat",
+    description:
+      "Cutii din carton ondulat de la Boxmag — dimensiuni standard, prețuri pe praguri de cantitate și livrare în toată Europa.",
+    suffix: "cutii din carton ondulat",
+  },
+  de: {
+    title: "Wellpappkarton",
+    description:
+      "Wellpappkartons von Boxmag — Standardgrößen, Staffelpreise und Lieferung in ganz Europa.",
+    suffix: "Wellpappkartons",
+  },
+};
 
 /** Lowest and highest unit price without tax, across every size of this box type. */
 function priceRange(products: BoxTypeProductApi[]): {
@@ -113,25 +188,34 @@ export async function generateMetadata({
   params: Promise<{ key: string }>;
 }): Promise<Metadata> {
   const { key } = await params;
-  const resolved = await resolveBoxType(key);
+  const [resolved, language] = await Promise.all([
+    resolveBoxType(key),
+    getRequestLanguage(),
+  ]);
   const path = `/products/${encodeURIComponent(decodeURIComponent(key))}`;
+  const fallback = FALLBACK_TEXT[language];
 
-  if (!resolved) {
+  if (!resolved || resolved === "not-found") {
     return buildMetadata({
-      title: "Corrugated Box",
-      description:
-        "Corrugated cardboard boxes from Boxmag — stock sizes, tiered pricing and delivery across Europe.",
+      title: fallback.title,
+      description: fallback.description,
       path,
+      language,
     });
   }
 
   const { boxType, products } = resolved;
+  const title = localizedTitle(boxType, language);
+
+  // Long (Romanian/German) names would get cut mid-suffix; keep the name whole.
+  const fullTitle = `${title} — ${fallback.suffix}`;
 
   return buildMetadata({
-    title: `${boxType.title} — Corrugated Boxes`,
-    description: describe(boxType, products),
+    title: fullTitle.length <= 60 ? fullTitle : title,
+    description: describe(title, products, language),
     path,
     image: productImages(boxType)[0],
+    language,
   });
 }
 
@@ -141,37 +225,43 @@ export default async function ProductByKeyPage({
   params: Promise<{ key: string }>;
 }) {
   const { key } = await params;
-  const resolved = await resolveBoxType(key);
+  const [resolved, language] = await Promise.all([
+    resolveBoxType(key),
+    getRequestLanguage(),
+  ]);
   const path = `/products/${encodeURIComponent(decodeURIComponent(key))}`;
+  const localizedPath = withLocalePrefix(path, language);
 
+  if (resolved === "not-found") notFound();
   if (!resolved) {
     return <ProductByKeyClient />;
   }
 
   const { boxType, products } = resolved;
   const { low, high } = priceRange(products);
+  const title = localizedTitle(boxType, language);
 
   return (
     <>
       <JsonLd
         data={[
           productSchema({
-            name: boxType.title,
-            description: describe(boxType, products),
-            path,
+            name: title,
+            description: describe(title, products, language),
+            path: localizedPath,
             images: productImages(boxType),
             lowPriceEur: low,
             highPriceEur: high,
             sku: products[0]?.itemNo,
           }),
           breadcrumbSchema([
-            { name: "Home", path: "/" },
-            { name: "Shop", path: "/shop" },
-            { name: boxType.title, path },
+            { name: tServer(language, "common.home"), path: withLocalePrefix("/", language) },
+            { name: tServer(language, "footer.shop"), path: withLocalePrefix("/shop", language) },
+            { name: title, path: localizedPath },
           ]),
         ]}
       />
-      <ProductByKeyClient />
+      <ProductByKeyClient initialTitle={boxType.title} />
     </>
   );
 }

@@ -14,11 +14,11 @@ export default function BoxfixSection({ onSeeNow }: { onSeeNow: () => void }) {
             {t("home.weOffer")}
           </p>
 
-          <h1 className="text-5xl lg:text-6xl font-bold text-black mb-6">
+          <h2 className="text-5xl lg:text-6xl font-bold text-black mb-6">
             Box
             <span className="relative z-10">fix</span>
             <sup className="text-lg align-top">®</sup>
-          </h1>
+          </h2>
 
           <p className="text-lg mb-4">
             <span className="font-semibold">

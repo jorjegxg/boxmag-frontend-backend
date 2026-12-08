@@ -1,19 +1,16 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 
-// Client-only page: this server layout exists only to give it its own
-// title and keep it out of search results.
-export const metadata: Metadata = buildMetadata({
-  title: "Create an Account",
-  description: "Create a Boxmag customer account to track orders and save addresses.",
-  path: "/registration",
-  noIndex: true,
-});
+// Client page, so its metadata lives here. Kept out of the index (noindex),
+// but crawlable so Google can read the tag — see robots.ts.
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("registration");
+}
 
 export default function RegistrationLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return children;
 }

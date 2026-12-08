@@ -6,22 +6,32 @@ import {
   getAdminPassword,
   safeEqualStrings,
 } from "../../../../lib/admin-auth";
-import { consumeRateLimit } from "../../../../lib/rate-limit";
+import { clearRateLimit, consumeRateLimit, getClientIp } from "../../../../lib/rate-limit";
 
 type AuthBody = {
   password?: string;
 };
 
-function clientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown";
-  }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+function adminCookieOptions() {
+  // In production the admin panel (boxmag.eu) and the API (api.boxmag.eu) live
+  // on different subdomains. Setting ADMIN_COOKIE_DOMAIN=boxmag.eu makes the
+  // session cookie visible to the backend so it can enforce admin auth too.
+  const cookieDomain = process.env.ADMIN_COOKIE_DOMAIN?.trim() || undefined;
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    ...(cookieDomain ? { domain: cookieDomain } : {}),
+  };
 }
 
 export async function POST(request: Request) {
-  const rate = consumeRateLimit(`admin-auth:${clientKey(request)}`);
+  // Keyed by the proxy-verified client IP (not the spoofable first
+  // X-Forwarded-For entry), 10 attempts / 15 min. Every attempt counts; a
+  // correct password clears the counter, so only repeated failures throttle.
+  const rateKey = `admin-auth:${getClientIp(request)}`;
+  const rate = consumeRateLimit(rateKey, { max: 10 });
   if (!rate.allowed) {
     return NextResponse.json(
       { ok: false, message: "Prea multe încercări. Încearcă din nou mai târziu." },
@@ -58,19 +68,22 @@ export async function POST(request: Request) {
     );
   }
 
+  clearRateLimit(rateKey);
   const token = await createAdminSessionToken(configuredPassword);
   const response = NextResponse.json({ ok: true });
-  // In production the admin panel (boxmag.eu) and the API (api.boxmag.eu) live
-  // on different subdomains. Setting ADMIN_COOKIE_DOMAIN=boxmag.eu makes the
-  // session cookie visible to the backend so it can enforce admin auth too.
-  const cookieDomain = process.env.ADMIN_COOKIE_DOMAIN?.trim() || undefined;
   response.cookies.set(ADMIN_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
+    ...adminCookieOptions(),
     maxAge: ADMIN_SESSION_TTL_SECONDS,
-    ...(cookieDomain ? { domain: cookieDomain } : {}),
+  });
+  return response;
+}
+
+/** Admin logout: expire the session cookie (same domain/path it was set with). */
+export async function DELETE() {
+  const response = NextResponse.json({ ok: true });
+  response.cookies.set(ADMIN_COOKIE_NAME, "", {
+    ...adminCookieOptions(),
+    maxAge: 0,
   });
   return response;
 }

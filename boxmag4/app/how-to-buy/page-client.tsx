@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { B2b } from "../global/components/b2b";
 import { ServicesSection } from "../global/components/services-section";
 import { HaveAQuestion } from "../global/components/have-a-question";
@@ -10,6 +10,8 @@ import { FaShoppingCart, FaCopy } from "react-icons/fa";
 import { useLanguage } from "../i18n/language-context";
 
 const SWIFT_CODE = "BTRLRO22";
+// Full EUR account number; the bank-transfer line shows it only when configured.
+const BANK_IBAN_EUR = (process.env.NEXT_PUBLIC_BANK_IBAN_EUR ?? "").trim();
 
 export default function HowToBuyPage() {
   const { t } = useLanguage();
@@ -40,7 +42,7 @@ export default function HowToBuyPage() {
       <section className="w-full px-4 sm:px-6 lg:px-20 py-8">
         <div className="max-w-4xl mx-auto bg-my-red rounded-lg flex items-center justify-center gap-4 py-6 px-6">
           <FaShoppingCart className="w-10 h-10 sm:w-12 sm:h-12 text-white shrink-0" />
-          <h1 className="text-white text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-wide">
+          <h1 className="min-w-0 break-words text-white text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-wide">
             {t("howToBuy.title")}
           </h1>
         </div>
@@ -55,12 +57,16 @@ export default function HowToBuyPage() {
             <li>
               {t("howToBuy.li3")}
               <ul className="mt-2 ml-4 list-disc list-inside space-y-1">
-                <li>Tpay payments,</li>
-                <li>VISA/Mastercard payments,</li>
-                <li>Stripe payments,</li>
-                <li>PayPal payments,</li>
-                <li>Netopya payments – deferred payments, up to 90 days,</li>
-                <li>bank transfer (EUR): RO85 BTRL 0610 4202 4207 76XX</li>
+                <li>{t("howToBuy.payCard")}</li>
+                <li>
+                  {t("howToBuy.payTransfer")}
+                  {BANK_IBAN_EUR ? (
+                    <>
+                      {" "}
+                      <span className="font-mono">{BANK_IBAN_EUR}</span>
+                    </>
+                  ) : null}
+                </li>
               </ul>
             </li>
             <li>{t("howToBuy.li4")}</li>

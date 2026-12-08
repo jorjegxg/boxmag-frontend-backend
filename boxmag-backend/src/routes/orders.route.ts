@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { ResultSetHeader, RowDataPacket } from "mysql2";
 import { PoolConnection } from "mysql2/promise";
 import { mysqlPool } from "../db/mysql";
@@ -6,9 +6,11 @@ import {
   requireAdmin,
 } from "../middleware/require-admin";
 import { requireAdminOrUserEmail } from "../middleware/require-admin-or-user-email";
+import { getRequestUserSession } from "../middleware/require-user";
 import {
   getOrderAttachmentFromMinio,
   parseOrderAttachmentObjectNameFromUrl,
+  removeOrderAttachmentFromMinio,
   uploadOrderAttachmentToMinio,
 } from "../services/minio";
 import {
@@ -21,10 +23,20 @@ import {
   sendOrderOfferEmailToCustomer,
 } from "../services/email";
 import {
+  ALLOWED_ORDER_ATTACHMENT_EXTENSIONS,
   MAX_ORDER_ATTACHMENT_BYTES,
   MAX_ORDER_ATTACHMENT_MB,
+  isAllowedOrderAttachmentName,
+  resolveOrderAttachmentServing,
 } from "../config/uploads";
 import { parseCartItemsJson } from "../utils/cart-items";
+import {
+  buildLikeSearch,
+  buildListMeta,
+  buildWhereSql,
+  readPagination,
+  readQueryString,
+} from "../utils/list-query";
 import { toPositiveInt } from "../utils/numbers";
 
 type CreateOrderPayload = {
@@ -96,20 +108,22 @@ function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
+/**
+ * Link only when the signed session email matches the order email
+ * (INV-GUEST-LINK). The client-supplied `accountEmail` is never trusted.
+ */
 async function resolveUserIdForAccount(
-  accountEmailRaw: unknown,
+  req: Request,
   orderEmail: string,
 ): Promise<number | null> {
-  const accountEmail = toOptionalString(accountEmailRaw);
-  if (!accountEmail) return null;
-
-  if (normalizeEmail(accountEmail) !== normalizeEmail(orderEmail)) {
+  const session = await getRequestUserSession(req);
+  if (!session || session.email !== normalizeEmail(orderEmail)) {
     return null;
   }
 
   const [rows] = await mysqlPool.execute<UserIdRow[]>(
-    `SELECT id FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1`,
-    [normalizeEmail(accountEmail)],
+    `SELECT id FROM users WHERE id = ? AND is_active = 1 LIMIT 1`,
+    [session.userId],
   );
 
   const userId = rows[0]?.id;
@@ -175,6 +189,7 @@ type OrderListRow = RowDataPacket & {
   offer_sent_at: string | null;
   offer_sent_from: string | null;
   currency: string | null;
+  archived_at?: string | null;
   created_at: string;
   first_name: string;
   surname: string;
@@ -246,27 +261,6 @@ function orderHasStoredAttachment(row: {
   );
 }
 
-function guessAttachmentMimeType(fileName: string): string {
-  const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
-  const mimeByExtension: Record<string, string> = {
-    pdf: "application/pdf",
-    png: "image/png",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    gif: "image/gif",
-    webp: "image/webp",
-    svg: "image/svg+xml",
-    zip: "application/zip",
-    doc: "application/msword",
-    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    xls: "application/vnd.ms-excel",
-    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    txt: "text/plain",
-    csv: "text/csv",
-  };
-  return mimeByExtension[extension] ?? "application/octet-stream";
-}
-
 function buildAttachmentContentDisposition(
   fileName: string,
   inline: boolean,
@@ -325,7 +319,7 @@ async function loadOrderRowById(
             o.message, o.items_json, o.status,
             o.payment_status, o.total_amount_cents, o.subtotal_cents,
             o.vat_percent, o.vat_cents, o.shipping_cents, o.shipping_method,
-            o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.created_at,
+            o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.archived_at, o.created_at,
             c.first_name, c.surname, c.company_name, c.vat_number, c.email, c.phone,
             c.address, c.postcode, c.city, c.country,
             c.create_account, c.consent_phone, c.consent_email
@@ -364,11 +358,82 @@ function buildPriceBreakdown(row: OrderListRow) {
   };
 }
 
+/**
+ * Card checkouts that never completed (expired / Stripe error). They have a
+ * row so the webhook can match the session, but are not real orders.
+ * B2B orders (no items_json, no Stripe session) are never "abandoned".
+ */
+const ABANDONED_CHECKOUT_SQL = `(o.payment_status = 'failed'
+  AND (o.stripe_session_id IS NOT NULL OR o.items_json IS NOT NULL))`;
+
+type OrderListFilters = { whereSql: string; params: unknown[] };
+
+/**
+ * Optional filters: `email` (scope), `q` (order number / name / company /
+ * email), `status`, `paymentStatus`, `includeAbandoned=true`,
+ * `archived=true|false` (admin archive tab; omitted = no archive filter, so
+ * the customer's own list is never affected).
+ */
+function buildOrderListFilters(
+  query: Record<string, unknown>,
+  emailFilter: string | null,
+): OrderListFilters {
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+
+  if (emailFilter) {
+    clauses.push(`(LOWER(c.email) = ?
+              OR o.user_id = (SELECT id FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1))`);
+    params.push(emailFilter, emailFilter);
+  }
+
+  if (readQueryString(query.includeAbandoned) !== "true") {
+    clauses.push(`NOT ${ABANDONED_CHECKOUT_SQL}`);
+  }
+
+  const archived = readQueryString(query.archived);
+  if (archived === "true") {
+    clauses.push("o.archived_at IS NOT NULL");
+  } else if (archived === "false") {
+    clauses.push("o.archived_at IS NULL");
+  }
+
+  const status = readQueryString(query.status);
+  if (status && ALLOWED_ORDER_STATUSES.has(status)) {
+    clauses.push("o.status = ?");
+    params.push(status);
+  }
+
+  const paymentStatus = readQueryString(query.paymentStatus);
+  if (paymentStatus && ALLOWED_PAYMENT_STATUSES.has(paymentStatus)) {
+    clauses.push("o.payment_status = ?");
+    params.push(paymentStatus);
+  }
+
+  const like = buildLikeSearch(query.q);
+  if (like) {
+    const orderNumberMatch = /^(?:ord-?)?0*(\d+)$/i.exec(readQueryString(query.q));
+    clauses.push(`(${orderNumberMatch ? "o.id = ? OR " : ""}LOWER(c.email) LIKE ?
+              OR LOWER(c.company_name) LIKE ?
+              OR LOWER(CONCAT_WS(' ', c.first_name, c.surname)) LIKE ?)`);
+    if (orderNumberMatch) params.push(Number(orderNumberMatch[1]));
+    params.push(like, like, like);
+  }
+
+  return {
+    whereSql: clauses.length > 0 ? `WHERE ${clauses.join("\n         AND ")}` : "",
+    params,
+  };
+}
+
 ordersRouter.get("/", requireAdminOrUserEmail, async (req, res) => {
   const emailFilter =
     typeof req.query.email === "string" && req.query.email.trim().length > 0
       ? req.query.email.trim().toLowerCase()
       : null;
+  const query = req.query as Record<string, unknown>;
+  const { whereSql, params } = buildOrderListFilters(query, emailFilter);
+  const pagination = readPagination(query);
 
   try {
     const sql = `SELECT o.id, o.box_type_name, o.cardboard_type, o.cardboard_colour, o.box_print,
@@ -377,23 +442,35 @@ ordersRouter.get("/", requireAdminOrUserEmail, async (req, res) => {
               o.message, o.items_json, o.status,
               o.payment_status, o.stripe_session_id, o.total_amount_cents, o.subtotal_cents,
               o.vat_percent, o.vat_cents, o.shipping_cents, o.shipping_method,
-              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.created_at,
+              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.archived_at, o.created_at,
               c.first_name, c.surname, c.company_name, c.email, c.phone, c.city, c.country
        FROM orders o
        LEFT JOIN contacts c ON c.order_id = o.id
-       ${
-         emailFilter
-           ? `WHERE LOWER(c.email) = ?
-              OR o.user_id = (SELECT id FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1)`
-           : ""
-       }
-       ORDER BY o.created_at DESC, o.id DESC`;
-    const [rows] = emailFilter
-      ? await mysqlPool.query<OrderListRow[]>(sql, [emailFilter, emailFilter])
-      : await mysqlPool.query<OrderListRow[]>(sql);
+       ${whereSql}
+       ORDER BY o.created_at DESC, o.id DESC
+       ${pagination ? "LIMIT ? OFFSET ?" : ""}`;
+    const [rows] = await mysqlPool.query<OrderListRow[]>(
+      sql,
+      pagination
+        ? [...params, pagination.pageSize, pagination.offset]
+        : params,
+    );
+
+    let total = rows.length;
+    if (pagination) {
+      const [countRows] = await mysqlPool.query<Array<RowDataPacket & { total: number }>>(
+        `SELECT COUNT(*) AS total
+         FROM orders o
+         LEFT JOIN contacts c ON c.order_id = o.id
+         ${whereSql}`,
+        params,
+      );
+      total = Number(countRows[0]?.total ?? 0);
+    }
 
     res.json({
       ok: true,
+      meta: buildListMeta(pagination, total),
       data: rows.map((row) => ({
         id: row.id,
         orderNumber: `ORD-${String(row.id).padStart(4, "0")}`,
@@ -421,6 +498,7 @@ ordersRouter.get("/", requireAdminOrUserEmail, async (req, res) => {
         stripeSessionId: row.stripe_session_id ?? null,
         offerSentAt: row.offer_sent_at ?? null,
         offerSentFrom: row.offer_sent_from ?? null,
+        archivedAt: row.archived_at ?? null,
         status: row.status,
         email: row.email,
         phone: row.phone,
@@ -617,7 +695,6 @@ ordersRouter.get("/:orderId/attachment", requireAdminOrUserEmail, async (req, re
 
     const fileName = row.attachment_name?.trim() || "attachment";
     let buffer: Buffer;
-    let contentType: string | null = null;
 
     const objectNameFromRow = row.attachment_object_name?.trim() || null;
     const objectNameFromUrl = row.attachment_url?.trim()
@@ -628,7 +705,6 @@ ordersRouter.get("/:orderId/attachment", requireAdminOrUserEmail, async (req, re
     if (minioObjectName) {
       const attachment = await getOrderAttachmentFromMinio(minioObjectName);
       buffer = attachment.buffer;
-      contentType = attachment.contentType;
     } else if (row.attachment_url?.trim()) {
       const attachmentResponse = await fetch(row.attachment_url.trim());
       if (!attachmentResponse.ok) {
@@ -640,7 +716,6 @@ ordersRouter.get("/:orderId/attachment", requireAdminOrUserEmail, async (req, re
       }
       const arrayBuffer = await attachmentResponse.arrayBuffer();
       buffer = Buffer.from(arrayBuffer);
-      contentType = attachmentResponse.headers.get("content-type");
     } else {
       res.status(404).json({
         ok: false,
@@ -649,13 +724,21 @@ ordersRouter.get("/:orderId/attachment", requireAdminOrUserEmail, async (req, re
       return;
     }
 
-    res.setHeader(
-      "Content-Type",
-      contentType?.trim() || guessAttachmentMimeType(fileName),
-    );
+    // Never trust the stored / upstream Content-Type: an attacker-supplied
+    // text/html attachment would otherwise execute on the API origin with the
+    // admin session. Type and inline-ability come from the extension allowlist.
+    const serving = resolveOrderAttachmentServing(fileName);
+    const inline = serving.allowInline && !forceDownload;
+    res.setHeader("Content-Type", serving.contentType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
+    if (serving.contentType !== "application/pdf") {
+      // Sandbox everything except PDFs (browsers refuse to render a sandboxed PDF).
+      res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
+    }
     res.setHeader(
       "Content-Disposition",
-      buildAttachmentContentDisposition(fileName, !forceDownload),
+      buildAttachmentContentDisposition(fileName, inline),
     );
     res.send(buffer);
   } catch (error) {
@@ -689,8 +772,9 @@ ordersRouter.get("/:orderId", requireAdminOrUserEmail, async (req, res) => {
               o.message, o.items_json, o.status,
               o.payment_status, o.stripe_session_id, o.total_amount_cents, o.subtotal_cents,
               o.vat_percent, o.vat_cents, o.shipping_cents, o.shipping_method,
-              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.created_at,
-              c.first_name, c.surname, c.company_name, c.email, c.phone, c.city, c.country
+              o.shipping_eta, o.offer_sent_at, o.offer_sent_from, o.currency, o.archived_at, o.created_at,
+              c.first_name, c.surname, c.company_name, c.vat_number, c.email, c.phone,
+              c.address, c.postcode, c.city, c.country
        FROM orders o
        LEFT JOIN contacts c ON c.order_id = o.id
        WHERE o.id = ?
@@ -758,11 +842,15 @@ ordersRouter.get("/:orderId", requireAdminOrUserEmail, async (req, res) => {
         status: row.status,
         email: row.email,
         phone: row.phone,
+        vatNumber: row.vat_number ?? null,
+        address: row.address ?? null,
+        postcode: row.postcode ?? null,
         city: row.city,
         country: row.country,
         createdAt: row.created_at,
         offerSentAt: row.offer_sent_at ?? null,
         offerSentFrom: row.offer_sent_from ?? null,
+        archivedAt: row.archived_at ?? null,
         offers: offerRows.map((offer) => ({
           id: offer.id,
           fromKey: offer.from_key,
@@ -860,9 +948,6 @@ ordersRouter.post("/", async (req, res) => {
   const attachmentBuffer =
     parseAttachmentBase64(payload.attachmentBase64) ??
     parseAttachmentBase64(attachmentPayload?.contentBase64);
-  const attachmentMimeType =
-    toOptionalString(payload.attachmentMimeType) ??
-    toOptionalString(attachmentPayload?.mimeType ?? null);
   const effectiveAttachmentName = attachmentName ?? attachmentPayload?.fileName ?? null;
   let attachmentObjectName: string | null = null;
   if (attachmentBuffer && attachmentBuffer.length > MAX_ORDER_ATTACHMENT_BYTES) {
@@ -872,12 +957,22 @@ ordersRouter.post("/", async (req, res) => {
     });
     return;
   }
+  if (
+    effectiveAttachmentName &&
+    attachmentBuffer &&
+    !isAllowedOrderAttachmentName(effectiveAttachmentName)
+  ) {
+    res.status(400).json({
+      ok: false,
+      message: `Attachment file type is not allowed. Allowed types: ${ALLOWED_ORDER_ATTACHMENT_EXTENSIONS.join(", ")}.`,
+    });
+    return;
+  }
   if (effectiveAttachmentName && attachmentBuffer) {
     try {
       const uploaded = await uploadOrderAttachmentToMinio({
         fileBuffer: attachmentBuffer,
         originalFileName: effectiveAttachmentName,
-        ...(attachmentMimeType ? { mimeType: attachmentMimeType } : {}),
       });
       attachmentObjectName = uploaded.objectName;
     } catch (uploadError) {
@@ -893,7 +988,7 @@ ordersRouter.post("/", async (req, res) => {
   const createAccount = payload.createAccount === true;
   const consentPhone = payload.consentPhone === true;
   const consentEmail = payload.consentEmail === true;
-  const userId = await resolveUserIdForAccount(payload.accountEmail, email);
+  const userId = await resolveUserIdForAccount(req, email);
 
   let connection: PoolConnection | undefined;
   try {
@@ -1006,6 +1101,12 @@ ordersRouter.post("/", async (req, res) => {
       await connection.rollback();
     }
     console.error("Failed to create order", error);
+    if (attachmentObjectName) {
+      // The order row is gone, so nothing would ever reference this upload.
+      await removeOrderAttachmentFromMinio(attachmentObjectName).catch((cleanupError) =>
+        console.error("Failed to remove orphaned order attachment", cleanupError),
+      );
+    }
     res.status(500).json({
       ok: false,
       message: "Failed to create order",
@@ -1134,6 +1235,55 @@ ordersRouter.patch("/:orderId/status", requireAdmin, async (req, res) => {
     res.status(500).json({
       ok: false,
       message: "Failed to update order status",
+    });
+  }
+});
+
+/** Admin-only archive toggle. Does not touch status or payment_status. */
+ordersRouter.patch("/:orderId/archive", requireAdmin, async (req, res) => {
+  const orderId = Number(req.params.orderId);
+  const archived = (req.body ?? {}).archived;
+
+  if (!Number.isInteger(orderId) || orderId <= 0 || typeof archived !== "boolean") {
+    res.status(400).json({
+      ok: false,
+      message: "Invalid order archive payload",
+    });
+    return;
+  }
+
+  try {
+    const [result] = await mysqlPool.execute<ResultSetHeader>(
+      archived
+        ? `UPDATE orders SET archived_at = COALESCE(archived_at, CURRENT_TIMESTAMP) WHERE id = ?`
+        : `UPDATE orders SET archived_at = NULL WHERE id = ?`,
+      [orderId],
+    );
+
+    if (result.affectedRows === 0) {
+      res.status(404).json({
+        ok: false,
+        message: "Order not found",
+      });
+      return;
+    }
+
+    const [rows] = await mysqlPool.query<
+      Array<RowDataPacket & { archived_at: string | null }>
+    >(`SELECT archived_at FROM orders WHERE id = ? LIMIT 1`, [orderId]);
+
+    res.json({
+      ok: true,
+      data: {
+        id: orderId,
+        archivedAt: rows[0]?.archived_at ?? null,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to update order archive state", error);
+    res.status(500).json({
+      ok: false,
+      message: "Failed to update order archive state",
     });
   }
 });

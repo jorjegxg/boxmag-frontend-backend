@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { IoIosArrowForward } from "react-icons/io";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import ResponsiveLayoutWithPadding from "../ResponsiveLayoutWithPadding";
 import GridOfBoxes from "./components/GridOfBoxes";
 import { CarboardType } from "./components/CarboardType";
@@ -20,7 +20,8 @@ import { HaveAQuestion } from "../global/components/have-a-question";
 import { NewsletterSubscribe } from "../global/components/newsletter-subscribe";
 import { Bar } from "./components/Bar";
 import { B2bProfessionalsSection } from "./components/B2bProfessionalsSection";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useRouter } from "@/app/i18n/navigation";
 import useBusinessStore from "./store/business_store";
 import useBusinessOrderStore from "../stores/business_order_store";
 import { useNotification } from "../global/components/notification-center";
@@ -197,6 +198,7 @@ const BussinessPage = () => {
   return (
     <div>
       <B2b />
+      <h1 className="sr-only">{t("business.pageTitle")}</h1>
 
       {/* Path section */}
       <section className="w-full bg-white px-4 sm:px-6 lg:px-20 pt-6">
@@ -224,7 +226,7 @@ const BussinessPage = () => {
         <div id="section-box-type-cards">
           {boxesError ? (
             <p className="text-sm text-red-600">
-              Failed to load box types: {boxesError}
+              {t("business.errors.loadBoxes")}
             </p>
           ) : null}
           <GridOfBoxes />
@@ -353,6 +355,7 @@ const BussinessPage = () => {
               ref={fileInputRef}
               id="pdf"
               type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.tif,.tiff,.ai,.eps,.psd,.cdr,.dxf,.dwg,.zip,.doc,.docx,.xls,.xlsx,.txt,.csv"
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0];

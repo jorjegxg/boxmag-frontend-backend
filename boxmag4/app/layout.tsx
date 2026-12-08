@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { DevBanner } from "./global/components/dev-banner";
 import { Footer } from "./global/components/footer";
+import { PaymentNotice } from "./global/components/payment-notice";
 import { Header } from "./global/components/header";
 import { TopBar } from "./global/components/top-bar";
 import { getSiteBaseUrl } from "../lib/site-url";
@@ -10,7 +11,7 @@ import { SITE_NAME } from "../lib/seo";
 import { organizationSchema, webSiteSchema } from "../lib/schema";
 import { JsonLd } from "./global/components/json-ld";
 import { Providers } from "./providers";
-import type { Language } from "./i18n/translations";
+import { getRequestLanguage } from "../lib/i18n-server";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -46,20 +47,12 @@ export const metadata: Metadata = {
   },
 };
 
-function resolveLanguage(value: string | undefined): Language {
-  if (value === "en" || value === "ro" || value === "de") return value;
-  return "en";
-}
-
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const cookieStore = await cookies();
-  const initialLanguage = resolveLanguage(
-    cookieStore.get("boxmag.language")?.value,
-  );
+  const initialLanguage = await getRequestLanguage();
 
   return (
     <html lang={initialLanguage}>
@@ -68,6 +61,8 @@ export default async function RootLayout({
       >
         <JsonLd data={[organizationSchema(), webSiteSchema()]} />
         <Providers initialLanguage={initialLanguage}>
+          <DevBanner />
+          <PaymentNotice />
           <TopBar />
           <Header />
           {children}

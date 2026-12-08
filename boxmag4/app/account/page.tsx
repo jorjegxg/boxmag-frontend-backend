@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/app/i18n/navigation";
+import { useRouter } from "@/app/i18n/navigation";
 import { B2b } from "../global/components/b2b";
 import { ServicesSection } from "../global/components/services-section";
 import { HaveAQuestion } from "../global/components/have-a-question";
@@ -29,8 +29,10 @@ import {
   fetchVatLookup,
   getCachedVatCompany,
   rememberVatCompany,
+  shouldAutofillCompany,
 } from "../../lib/vat-company";
 import { getBackendBaseUrl } from "../../lib/backend-url";
+import { localizeApiError } from "../../lib/api-error-i18n";
 
 type Tab = "account" | "address" | "orders";
 
@@ -139,7 +141,9 @@ function LoginRequiredView({
         message?: string;
       };
       if (!response.ok || payload.ok !== true) {
-        throw new Error(payload.message ?? t("account.error.invalidCredentials"));
+        throw new Error(
+          localizeApiError(payload.message, t, "account.error.invalidCredentials"),
+        );
       }
 
       localStorage.setItem(AUTH_STORAGE_KEY, "true");
@@ -275,7 +279,7 @@ function MyAccountTab({
   const [vatNumber, setVatNumber] = useState(profile.vatNumber);
   const [isLookingUpVat, setIsLookingUpVat] = useState(false);
   const [vatLookupError, setVatLookupError] = useState<string | null>(null);
-  const [vatManualNameRequired, setVatManualNameRequired] = useState(false);
+  const autofilledCompanyRef = useRef<string | null>(null);
   const [vatLookupInfo, setVatLookupInfo] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -299,19 +303,26 @@ function MyAccountTab({
 
   useEffect(() => {
     const normalizedVat = normalizeVatNumber(vatNumber);
+    const autofillCompanyName = (name: string | null | undefined) => {
+      const value = name?.trim() ?? "";
+      if (!value) return;
+      setCompanyName((prev) => {
+        if (!shouldAutofillCompany(prev, autofilledCompanyRef.current)) return prev;
+        autofilledCompanyRef.current = value;
+        return value;
+      });
+    };
+
     if (!VAT_NUMBER_REGEX.test(normalizedVat)) {
-      setCompanyName("");
       setVatLookupError(null);
-      setVatManualNameRequired(false);
       setVatLookupInfo(null);
       return;
     }
 
     const cachedCompany = getCachedVatCompany(normalizedVat);
     if (cachedCompany) {
-      setCompanyName(cachedCompany);
+      autofillCompanyName(cachedCompany);
       setVatLookupError(null);
-      setVatManualNameRequired(false);
       setVatLookupInfo(null);
       setIsLookingUpVat(false);
       return;
@@ -331,17 +342,13 @@ function MyAccountTab({
 
         const outcome = classifyVatLookup(payload);
         if (outcome.kind === "error") {
-          setCompanyName("");
-          setVatManualNameRequired(false);
           setVatLookupError(
-            outcome.message ?? t("contact.vatLookupFailed"),
+            t(outcome.messageKey),
           );
           return;
         }
 
         if (outcome.kind === "manual_name") {
-          setCompanyName("");
-          setVatManualNameRequired(true);
           setVatLookupInfo(
             outcome.payload.lookupUnavailable
               ? t("contact.vatLookupUnavailableManualName")
@@ -354,8 +361,7 @@ function MyAccountTab({
           return;
         }
 
-        setVatManualNameRequired(false);
-        setCompanyName(outcome.payload.companyName ?? "");
+        autofillCompanyName(outcome.payload.companyName);
         setVatLookupError(null);
       } catch (error) {
         if (
@@ -364,8 +370,6 @@ function MyAccountTab({
         ) {
           return;
         }
-        setCompanyName("");
-        setVatManualNameRequired(false);
         setVatLookupError(t("contact.vatLookupFailed"));
       } finally {
         if (!isCancelled) {
@@ -524,20 +528,13 @@ function MyAccountTab({
             id="acc-company"
             type="text"
             value={companyName}
-            readOnly={!vatManualNameRequired}
-            onChange={
-              vatManualNameRequired
-                ? (e) => setCompanyName(e.target.value)
-                : undefined
-            }
+            onChange={(e) => setCompanyName(e.target.value)}
             placeholder={
               isLookingUpVat
                 ? t("contact.vatLookupLoading")
-                : vatManualNameRequired
-                  ? t("contact.companyNameManualPlaceholder")
-                  : t("contact.companyNameAuto")
+                : t("contact.companyNameManualPlaceholder")
             }
-            className={vatManualNameRequired ? inputClass : lockedInputClass}
+            className={inputClass}
             aria-busy={isLookingUpVat}
           />
           {!isLookingUpVat && vatLookupInfo ? (
@@ -1439,7 +1436,7 @@ export default function AccountPage() {
       };
     };
     if (!response.ok || json.ok !== true || !json.data) {
-      throw new Error(json.message ?? t("account.error.saveProfile"));
+      throw new Error(localizeApiError(json.message, t, "account.error.saveProfile"));
     }
 
     setAccountProfile({
@@ -1488,7 +1485,7 @@ export default function AccountPage() {
     }
     const json = (await response.json()) as { ok?: boolean; message?: string };
     if (!response.ok || json.ok !== true) {
-      throw new Error(json.message ?? t("account.error.saveAddress"));
+      throw new Error(localizeApiError(json.message, t, "account.error.saveAddress"));
     }
 
     const reload = await fetch(`${backendBaseUrl}/api/addresses`, {
@@ -1545,7 +1542,7 @@ export default function AccountPage() {
     }
     const json = (await response.json()) as { ok?: boolean; message?: string };
     if (!response.ok || json.ok !== true) {
-      throw new Error(json.message ?? t("account.error.updateAddress"));
+      throw new Error(localizeApiError(json.message, t, "account.error.updateAddress"));
     }
 
     const reload = await fetch(`${backendBaseUrl}/api/addresses`, {
@@ -1576,7 +1573,7 @@ export default function AccountPage() {
     }
     const json = (await response.json()) as { ok?: boolean; message?: string };
     if (!response.ok || json.ok !== true) {
-      throw new Error(json.message ?? t("account.error.deleteAddress"));
+      throw new Error(localizeApiError(json.message, t, "account.error.deleteAddress"));
     }
 
     const reload = await fetch(`${backendBaseUrl}/api/addresses`, {
@@ -1644,7 +1641,7 @@ export default function AccountPage() {
       <section className="w-full px-4 sm:px-6 lg:px-20 py-8">
         <div className="max-w-6xl mx-auto bg-my-red rounded-lg flex items-center justify-center gap-4 py-6 px-6">
           <FaUser className="w-10 h-10 sm:w-12 sm:h-12 text-white shrink-0" />
-          <h1 className="text-white text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-wide">
+          <h1 className="min-w-0 break-words text-white text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-wide">
             {titleMap[activeTab]}
           </h1>
         </div>

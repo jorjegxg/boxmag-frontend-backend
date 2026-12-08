@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 import AboutClient from "./page-client";
 
-export const metadata: Metadata = buildMetadata({
-  title: "About Us — Corrugated Packaging Manufacturer",
-  description: "Boxmag is the online shop of REKO PACKAGING, a corrugated packaging manufacturer in Radauti, Suceava, serving e-commerce and industrial clients.",
-  path: "/about",
-});
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("about");
+}
 
 export default function AboutPage() {
   return <AboutClient />;

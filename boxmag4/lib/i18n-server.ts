@@ -1,4 +1,11 @@
+import { cookies, headers } from "next/headers";
 import type { Language } from "@/app/i18n/translations";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_COOKIE,
+  LANGUAGE_HEADER,
+  isLanguage,
+} from "@/app/i18n/routing";
 import { translations } from "@/app/i18n/translations";
 import { siteEmails } from "./site-emails";
 
@@ -15,8 +22,20 @@ function interpolateEmails(text: string): string {
 }
 
 export function getServerLanguage(value: string | undefined): Language {
-  if (value === "en" || value === "ro" || value === "de") return value;
-  return "en";
+  return isLanguage(value) ? value : DEFAULT_LANGUAGE;
+}
+
+/**
+ * Language of the current request. Public pages get it from the URL prefix
+ * (`proxy.ts` sets `LANGUAGE_HEADER`); unlocalized routes such as /admin fall
+ * back to the saved language cookie.
+ */
+export async function getRequestLanguage(): Promise<Language> {
+  const headerStore = await headers();
+  const fromUrl = headerStore.get(LANGUAGE_HEADER);
+  if (isLanguage(fromUrl)) return fromUrl;
+  const cookieStore = await cookies();
+  return getServerLanguage(cookieStore.get(LANGUAGE_COOKIE)?.value);
 }
 
 export function tServer(language: Language, key: string): string {

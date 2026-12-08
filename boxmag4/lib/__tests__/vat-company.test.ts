@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyVatLookup } from "../vat-company";
+import { classifyVatLookup, shouldAutofillCompany } from "../vat-company";
 
 describe("classifyVatLookup", () => {
   it("returns filled when company name is present", () => {
@@ -37,14 +37,36 @@ describe("classifyVatLookup", () => {
     }
   });
 
-  it("returns error when lookup failed", () => {
+  it("maps the API error code to a translation key", () => {
     const outcome = classifyVatLookup({
       ok: false,
+      code: "not_found",
       message: "VAT number not found or invalid",
     });
-    expect(outcome.kind).toBe("error");
-    if (outcome.kind === "error") {
-      expect(outcome.message).toContain("not found");
-    }
+    expect(outcome).toEqual({ kind: "error", messageKey: "contact.vatNotFound" });
+  });
+
+  it("falls back to the generic lookup key without a code", () => {
+    const outcome = classifyVatLookup({ ok: false, message: "Boom" });
+    expect(outcome).toEqual({
+      kind: "error",
+      messageKey: "contact.vatLookupFailed",
+    });
+  });
+});
+
+describe("shouldAutofillCompany", () => {
+  it("fills an empty field", () => {
+    expect(shouldAutofillCompany("", null)).toBe(true);
+    expect(shouldAutofillCompany("   ", "Old SRL")).toBe(true);
+  });
+
+  it("replaces a value that is still the previous autofill", () => {
+    expect(shouldAutofillCompany("Old SRL", "Old SRL")).toBe(true);
+  });
+
+  it("never overwrites a name the user typed or edited", () => {
+    expect(shouldAutofillCompany("My Company", null)).toBe(false);
+    expect(shouldAutofillCompany("Old SRL Edited", "Old SRL")).toBe(false);
   });
 });

@@ -14,7 +14,10 @@ import {
   type OrderStatusValue,
   type PaymentStatusValue,
 } from "../../admin-ro";
-import { getBackendBaseUrl } from "../../components/admin-types";
+import {
+  ARCHIVED_ORDERS_VIEW,
+  getBackendBaseUrl,
+} from "../../components/admin-types";
 
 type OrderItem = {
   itemNo: string;
@@ -53,6 +56,9 @@ type AdminOrderDetails = {
   customerName: string;
   email: string;
   phone: string;
+  vatNumber?: string | null;
+  address?: string | null;
+  postcode?: string | null;
   city: string;
   country: string;
   message: string;
@@ -63,6 +69,7 @@ type AdminOrderDetails = {
   createdAt: string;
   offerSentAt: string | null;
   offerSentFrom: string | null;
+  archivedAt: string | null;
   offers:
     | {
         id: number;
@@ -180,6 +187,8 @@ export default function AdminOrderDetailsPage() {
   const [paymentStatusError, setPaymentStatusError] = useState<string | null>(
     null,
   );
+  const [isUpdatingArchive, setIsUpdatingArchive] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [offerSenders, setOfferSenders] = useState<OfferSenderOption[]>([]);
   const [selectedSenderKey, setSelectedSenderKey] = useState<
     OfferSenderOption["key"] | ""
@@ -267,7 +276,7 @@ export default function AdminOrderDetailsPage() {
           }
           return payload.data?.[0]?.key ?? "";
         });
-      } catch (error) {
+      } catch (_error) {
         if (controller.signal.aborted) return;
         setOfferSenders([]);
       }
@@ -447,6 +456,52 @@ export default function AdminOrderDetailsPage() {
     }
   };
 
+  const handleArchiveToggle = async () => {
+    if (!order) return;
+    const nextArchived = !order.archivedAt;
+    setIsUpdatingArchive(true);
+    setArchiveError(null);
+    try {
+      const response = await fetch(
+        `${backendBaseUrl}/api/orders/${order.id}/archive`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ archived: nextArchived }),
+        },
+      );
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        data?: { archivedAt?: string | null };
+        message?: string;
+      };
+      if (!response.ok || payload.ok !== true) {
+        throw new Error(
+          payload.message ?? `Failed with status ${response.status}`,
+        );
+      }
+      const archivedAt = nextArchived
+        ? (payload.data?.archivedAt ?? new Date().toISOString())
+        : null;
+      setOrder((prev) => (prev ? { ...prev, archivedAt } : prev));
+    } catch (error) {
+      setArchiveError(
+        error instanceof Error
+          ? error.message
+          : nextArchived
+            ? "Nu s-a putut arhiva comanda"
+            : "Nu s-a putut restaura comanda",
+      );
+    } finally {
+      setIsUpdatingArchive(false);
+    }
+  };
+
+  const ordersListHref = order?.archivedAt
+    ? `/admin/orders?view=${ARCHIVED_ORDERS_VIEW}`
+    : "/admin/orders";
+
   const selectedStatus = ORDER_STATUS_OPTIONS.includes(
     (order?.status ?? "").toLowerCase() as OrderStatusValue,
   )
@@ -472,8 +527,8 @@ export default function AdminOrderDetailsPage() {
             Admin
           </Link>
           <span className="mx-2">→</span>
-          <Link href="/admin/orders" className="hover:underline">
-            Comenzi
+          <Link href={ordersListHref} className="hover:underline">
+            {order?.archivedAt ? "Comenzi arhivate" : "Comenzi"}
           </Link>
           <span className="mx-2">→</span>
           <span className="font-semibold text-gray-700">
@@ -526,14 +581,36 @@ export default function AdminOrderDetailsPage() {
                     <p className="mt-1 text-sm text-gray-600">
                       Plasată pe {formatAdminDate(order.createdAt)}
                     </p>
+                    {order.archivedAt ? (
+                      <span className="mt-2 inline-block rounded-full bg-gray-200 px-2.5 py-1 text-xs font-bold uppercase text-gray-700">
+                        Arhivată pe {formatAdminDate(order.archivedAt)}
+                      </span>
+                    ) : null}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => router.push("/admin/orders")}
-                    className="inline-flex h-9 items-center rounded-md border border-gray-300 px-4 text-sm font-semibold text-gray-800 hover:bg-gray-50"
-                  >
-                    Înapoi la lista de comenzi
-                  </button>
+                  <div className="flex flex-col items-start gap-1 sm:items-end">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleArchiveToggle()}
+                        disabled={isUpdatingArchive}
+                        className="inline-flex h-9 items-center rounded-md border border-gray-300 px-4 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {order.archivedAt
+                          ? "Restaurează comanda"
+                          : "Arhivează comanda"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => router.push(ordersListHref)}
+                        className="inline-flex h-9 items-center rounded-md border border-gray-300 px-4 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+                      >
+                        Înapoi la lista de comenzi
+                      </button>
+                    </div>
+                    {archiveError ? (
+                      <p className="text-xs text-red-600">{archiveError}</p>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 rounded-xl border border-gray-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -624,6 +701,15 @@ export default function AdminOrderDetailsPage() {
                     <DetailField label="Companie" value={order.companyName} />
                     <DetailField label="Email" value={order.email} />
                     <DetailField label="Telefon" value={order.phone} />
+                    <DetailField
+                      label="CUI / VAT"
+                      value={order.vatNumber ?? ""}
+                    />
+                    <DetailField label="Adresă" value={order.address ?? ""} />
+                    <DetailField
+                      label="Cod poștal"
+                      value={order.postcode ?? ""}
+                    />
                     <DetailField label="Oraș" value={order.city} />
                     <DetailField label="Țară" value={order.country} />
                   </div>

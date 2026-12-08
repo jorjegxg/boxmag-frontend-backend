@@ -124,6 +124,8 @@ const TAB_LABELS: Record<AccountTab, string> = {
 };
 
 declare global {
+  // Cypress custom commands are typed by augmenting its global namespace.
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Cypress {
     interface Chainable {
       visitAccountLoggedOut(): Chainable<void>;
@@ -148,9 +150,18 @@ declare global {
       }): Chainable<void>;
       visitCheckoutLoggedOut(options?: { cartItems?: SeedCartItem[] }): Chainable<void>;
       loginAdmin(): Chainable<void>;
+      waitForHydration(): Chainable<void>;
     }
   }
 }
+
+/**
+ * Next dev hydrates slowly; input before hydration is reverted by React.
+ * LanguageProvider sets html[data-hydrated] once the client app is live.
+ */
+Cypress.Commands.add("waitForHydration", () => {
+  cy.get('html[data-hydrated="true"]', { timeout: 30000 });
+});
 
 const defaultProfile: MockProfile = {
   firstName: "John",

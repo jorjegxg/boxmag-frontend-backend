@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "@/app/i18n/navigation";
+import { useRouter } from "@/app/i18n/navigation";
 import { B2b } from "../global/components/b2b";
 import ResponsiveLayoutWithPadding from "../ResponsiveLayoutWithPadding";
 import { Bar } from "../business/components/Bar";
@@ -23,6 +23,7 @@ import {
   fetchVatLookup,
   getCachedVatCompany,
   rememberVatCompany,
+  shouldAutofillCompany,
 } from "../../lib/vat-company";
 import { getBackendBaseUrl } from "../../lib/backend-url";
 import {
@@ -34,6 +35,7 @@ import {
   AUTH_STORAGE_KEY,
   clearCustomerAuthLocalState,
 } from "../../lib/customer-auth";
+import { localizeApiError } from "../../lib/api-error-i18n";
 
 const inputClass =
   "w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-my-red focus:border-my-red";
@@ -127,14 +129,14 @@ export default function OrderSummaryPage() {
   const [postcode, setPostcode] = useState(() => (isDevelopment ? "400000" : ""));
   const [city, setCity] = useState(() => (isDevelopment ? "Cluj-Napoca" : ""));
   const [country, setCountry] = useState(() => (isDevelopment ? "RO" : ""));
-  const [consentPhone, setConsentPhone] = useState(true);
-  const [consentEmail, setConsentEmail] = useState(true);
+  const [consentPhone, setConsentPhone] = useState(false);
+  const [consentEmail, setConsentEmail] = useState(false);
   const [consentPhoneError, setConsentPhoneError] = useState("");
   const [consentEmailError, setConsentEmailError] = useState("");
   const [vatFormatError, setVatFormatError] = useState(false);
   const [isLookingUpVat, setIsLookingUpVat] = useState(false);
   const [vatLookupError, setVatLookupError] = useState<string | null>(null);
-  const [vatManualNameRequired, setVatManualNameRequired] = useState(false);
+  const autofilledCompanyRef = useRef<string | null>(null);
   const [vatLookupInfo, setVatLookupInfo] = useState<string | null>(null);
   const [requiredFieldErrors, setRequiredFieldErrors] = useState<Record<RequiredFieldKey, boolean>>({
     firstName: false,
@@ -346,19 +348,26 @@ export default function OrderSummaryPage() {
 
   useEffect(() => {
     const normalizedVat = normalizeVatNumber(vatNumber);
+    const autofillCompanyName = (name: string | null | undefined) => {
+      const value = name?.trim() ?? "";
+      if (!value) return;
+      setCompanyName((prev) => {
+        if (!shouldAutofillCompany(prev, autofilledCompanyRef.current)) return prev;
+        autofilledCompanyRef.current = value;
+        return value;
+      });
+    };
+
     if (!VAT_LOOKUP_REGEX.test(normalizedVat)) {
-      setCompanyName("");
       setVatLookupError(null);
-      setVatManualNameRequired(false);
       setVatLookupInfo(null);
       return;
     }
 
     const cachedCompany = getCachedVatCompany(normalizedVat);
     if (cachedCompany) {
-      setCompanyName((prev) => prev.trim() || cachedCompany);
+      autofillCompanyName(cachedCompany);
       setVatLookupError(null);
-      setVatManualNameRequired(false);
       setVatLookupInfo(null);
       setIsLookingUpVat(false);
       return;
@@ -378,9 +387,7 @@ export default function OrderSummaryPage() {
 
         const outcome = classifyVatLookup(payload);
         if (outcome.kind === "error") {
-          setCompanyName("");
-          setVatManualNameRequired(false);
-          setVatLookupError(outcome.message ?? t("contact.vatLookupFailed"));
+          setVatLookupError(t(outcome.messageKey));
           return;
         }
 
@@ -395,8 +402,6 @@ export default function OrderSummaryPage() {
         };
 
         if (outcome.kind === "manual_name") {
-          setCompanyName("");
-          setVatManualNameRequired(true);
           setVatLookupInfo(
             outcome.payload.lookupUnavailable
               ? t("contact.vatLookupUnavailableManualName")
@@ -428,10 +433,7 @@ export default function OrderSummaryPage() {
           return;
         }
 
-        setVatManualNameRequired(false);
-        setCompanyName(
-          (prev) => prev.trim() || lookupFields.companyName?.trim() || "",
-        );
+        autofillCompanyName(lookupFields.companyName);
 
         // Saved-address mode: keep account address; only seed company from VIES.
         if (addressType !== "company") {
@@ -456,8 +458,6 @@ export default function OrderSummaryPage() {
         if (isCancelled || (error instanceof DOMException && error.name === "AbortError")) {
           return;
         }
-        setCompanyName("");
-        setVatManualNameRequired(false);
         setVatLookupError(t("contact.vatLookupFailed"));
       } finally {
         if (!isCancelled) {
@@ -608,20 +608,6 @@ export default function OrderSummaryPage() {
       return;
     }
 
-    if (!consentPhone || !consentEmail) {
-      if (!consentPhone) {
-        setConsentPhoneError(t("orderSummary.errors.consentPhoneRequired"));
-      }
-      if (!consentEmail) {
-        setConsentEmailError(t("orderSummary.errors.consentEmailRequired"));
-      }
-      notify({
-        type: "error",
-        message: t("orderSummary.errors.bothConsentsRequired"),
-      });
-      return;
-    }
-
     if (!selectedBox || !selectedType || !selectedColor || !selectedPrint || !selectedSizeType || !selectedTransport) {
       notify({
         type: "error",
@@ -636,6 +622,8 @@ export default function OrderSummaryPage() {
 
       const response = await fetch(`${backendBaseUrl}/api/orders`, {
         method: "POST",
+        // Session cookie lets the backend link the order to the signed-in account.
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -690,12 +678,14 @@ export default function OrderSummaryPage() {
         throw new Error(`Server error (${response.status}). Please try again.`);
       }
       if (!response.ok || payload.ok !== true) {
-        throw new Error(payload.message ?? `Failed with status ${response.status}`);
+        throw new Error(
+          localizeApiError(payload.message, t, "orderSummary.errors.sendFailed"),
+        );
       }
 
       const orderId = payload.data?.id;
       if (typeof orderId !== "number" || orderId <= 0) {
-        throw new Error("Order was created but no order id was returned.");
+        throw new Error(t("orderSummary.errors.sendFailed"));
       }
 
       writeB2bOrderSuccessPayload({
@@ -814,7 +804,7 @@ export default function OrderSummaryPage() {
                   <p className="mt-1 text-sm text-gray-500">{t("contact.vatLookupLoading")}</p>
                 ) : null}
                 {requiredFieldErrors.vatNumber ? <p className="mt-1 text-sm text-red-600">{t("orderSummary.errors.vatNumberRequired")}</p> : null}
-                {!requiredFieldErrors.vatNumber && vatFormatError ? <p className="mt-1 text-sm text-red-600">Format invalid. Exemple: RO12345678, RO 12345678, DE123456789</p> : null}
+                {!requiredFieldErrors.vatNumber && vatFormatError ? <p className="mt-1 text-sm text-red-600">{t("orderSummary.errors.vatFormat")}</p> : null}
                 {!requiredFieldErrors.vatNumber && !vatFormatError && !isLookingUpVat && vatLookupError ? (
                   <p className="mt-1 text-sm text-red-600">{vatLookupError}</p>
                 ) : null}
@@ -824,21 +814,14 @@ export default function OrderSummaryPage() {
                 <input
                   id="os-companyName"
                   type="text"
-                  readOnly={!vatManualNameRequired}
                   value={companyName}
-                  onChange={
-                    vatManualNameRequired
-                      ? (e) => setCompanyName(e.target.value)
-                      : undefined
-                  }
+                  onChange={(e) => setCompanyName(e.target.value)}
                   placeholder={
                     isLookingUpVat
                       ? t("contact.vatLookupLoading")
-                      : vatManualNameRequired
-                        ? t("contact.companyNameManualPlaceholder")
-                        : t("contact.companyNameAuto")
+                      : t("contact.companyNameManualPlaceholder")
                   }
-                  className={vatManualNameRequired ? inputClass : lockedInputClass}
+                  className={requiredFieldErrors.companyName ? invalidInputClass : inputClass}
                   aria-busy={isLookingUpVat}
                   required
                 />

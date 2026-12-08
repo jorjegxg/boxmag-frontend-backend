@@ -37,6 +37,30 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
+  async redirects() {
+    return [
+      // The route was originally misspelled ("FETCO"); keep old links working.
+      { source: "/boxesfetco", destination: "/boxesfefco", permanent: true },
+
+      // URLs from the previous site that Google still crawls (Search Console
+      // "Not found (404)"). Send them to their current equivalent so the old
+      // links stop counting as broken. Specific rules first: first match wins.
+      { source: "/home", destination: "/", permanent: true },
+      { source: "/privacy", destination: "/privacy-policy", permanent: true },
+      { source: "/:locale(en|en-gb)", destination: "/", permanent: true },
+      { source: "/:locale(en|en-gb)/home", destination: "/", permanent: true },
+      {
+        source: "/:locale(en|en-gb)/content/:slug",
+        destination: "/:slug",
+        permanent: true,
+      },
+      {
+        source: "/:locale(en|en-gb)/:path*",
+        destination: "/:path*",
+        permanent: true,
+      },
+    ];
+  },
   images: {
     // Prefer serving CDN assets directly (see ProductCard). Local public/ assets
     // still use the optimizer; keep remotePatterns for any remaining next/image usage.
@@ -103,6 +127,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_ORDERS_EMAIL:
       envFromRoot("NEXT_PUBLIC_ORDERS_EMAIL") ||
       envFromRoot("EMAIL_ORDERS_FROM"),
+    NEXT_PUBLIC_BANK_IBAN_EUR: envFromRoot("NEXT_PUBLIC_BANK_IBAN_EUR"),
     DEV_DEMO_CUSTOMER_EMAIL: envFromRoot("DEV_DEMO_CUSTOMER_EMAIL"),
     DEV_AUTOFILL_EMAIL: envFromRoot("DEV_AUTOFILL_EMAIL"),
   },

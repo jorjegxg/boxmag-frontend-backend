@@ -36,5 +36,5 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Local disaster-recovery dumps (contain PII + secrets)
+# DB / MinIO backups (scripts/backup.sh)
 backups/

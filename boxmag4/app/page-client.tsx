@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/app/i18n/navigation";
 import ProducersBanner from "./home/producers-banner";
 
 const BoxfixSection = dynamic(() => import("./home/boxfix-section"), {
@@ -62,7 +62,7 @@ export default function HomeBelowFold() {
   return (
     <div>
       <ProducersBanner />
-      <BoxfixSection onSeeNow={() => router.push("/boxesfetco")} />
+      <BoxfixSection onSeeNow={() => router.push("/boxesfefco")} />
       <CorrugatedEnvelopesSection
         onSeeNow={() => router.push("/corrugated-envelopes")}
       />

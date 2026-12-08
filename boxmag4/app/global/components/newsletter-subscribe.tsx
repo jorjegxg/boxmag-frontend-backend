@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { useLanguage } from "../../i18n/language-context";
 import { getBackendBaseUrl } from "../../../lib/backend-url";
+import { localizeApiError } from "../../../lib/api-error-i18n";
 
 export function NewsletterSubscribe() {
   const [email, setEmail] = useState("");
@@ -65,7 +66,9 @@ export function NewsletterSubscribe() {
       };
 
       if (!response.ok || payload.ok !== true) {
-        throw new Error(payload.message ?? "Failed to subscribe");
+        throw new Error(
+          localizeApiError(payload.message, t, "newsletter.errorSubmit"),
+        );
       }
 
       setEmail("");
@@ -122,7 +125,7 @@ export function NewsletterSubscribe() {
                 placeholder={t("newsletter.emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="flex-1 min-w-0 h-14 sm:h-12 rounded-md sm:rounded-lg border border-gray-200 bg-white px-4 text-black placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-my-blue appearance-none"
+                className="w-full sm:w-auto sm:flex-1 min-w-0 shrink-0 h-12 rounded-lg border border-gray-200 bg-white px-4 text-black placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-my-blue appearance-none"
               />
               <button
                 type="button"

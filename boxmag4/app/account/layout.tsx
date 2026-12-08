@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 
-// Client-only page: this server layout exists only to give it its own
-// title and keep it out of search results.
-export const metadata: Metadata = buildMetadata({
-  title: "My Account",
-  description: "Manage your Boxmag profile, saved addresses and order history.",
-  path: "/account",
-  noIndex: true,
-});
+// The account pages are client components, so their metadata lives here.
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("account");
+}
 
 export default function AccountLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return children;
 }

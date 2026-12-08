@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/app/i18n/navigation";
 import { FaArrowLeft } from "react-icons/fa";
 import { B2b } from "../global/components/b2b";
 import ResponsiveLayoutWithPadding from "../ResponsiveLayoutWithPadding";
@@ -21,6 +21,7 @@ import {
 import { rememberVatCompany } from "../../lib/vat-company";
 import { CheckoutShippingInformation } from "./components/checkout-shipping-information";
 import { getBackendBaseUrl } from "../../lib/backend-url";
+import { localizeApiError } from "../../lib/api-error-i18n";
 
 type UserAddress = {
   id: number;
@@ -52,6 +53,8 @@ type ManualAddress = {
 
 const GUEST_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SHIPPING_METHODS_CACHE_KEY = "boxmag.checkout.shippingMethods.v2";
+const PENDING_ORDER_ID_STORAGE_KEY = "boxmag.checkout.pendingOrderId";
+const PENDING_SESSION_ID_STORAGE_KEY = "boxmag.checkout.pendingSessionId";
 const SHIPPING_METHODS_CACHE_TTL_MS = 1000 * 60 * 60 * 12;
 const CART_QTY_STEP = 10;
 const MAX_ATTACHMENT_MB = 18;
@@ -165,6 +168,7 @@ export default function CheckoutPage() {
   });
   const cartItems = useCartStore((s) => s.items);
   const cartSubtotal = useCartStore((s) => s.subtotal);
+  const applyUnitPrices = useCartStore((s) => s.applyUnitPrices);
   const setCartItemQuantity = useCartStore((s) => s.setQuantity);
   const removeCartItem = useCartStore((s) => s.removeItem);
   const restoreCartItem = useCartStore((s) => s.restoreItem);
@@ -172,6 +176,9 @@ export default function CheckoutPage() {
   const [submitOrderMessage, setSubmitOrderMessage] = useState<string | null>(
     null,
   );
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedTermsError, setAcceptedTermsError] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [attachmentName, setAttachmentName] = useState("");
   const [attachmentBase64, setAttachmentBase64] = useState("");
   const [attachmentMimeType, setAttachmentMimeType] = useState("");
@@ -197,10 +204,13 @@ export default function CheckoutPage() {
           Array.isArray(parsed.data) &&
           parsed.data.length > 0
         ) {
-          setShippingMethods(parsed.data);
-          if (!parsed.data.some((method) => method.key === shippingMethod)) {
-            setShippingMethod(parsed.data[0]!.key);
-          }
+          const cachedMethods = parsed.data;
+          setShippingMethods(cachedMethods);
+          setShippingMethod((current) =>
+            cachedMethods.some((method) => method.key === current)
+              ? current
+              : cachedMethods[0]!.key,
+          );
         }
       }
     } catch (_error) {
@@ -228,9 +238,11 @@ export default function CheckoutPage() {
         if (isCancelled || nextMethods.length === 0) return;
 
         setShippingMethods(nextMethods);
-        if (!nextMethods.some((method) => method.key === shippingMethod)) {
-          setShippingMethod(nextMethods[0]!.key);
-        }
+        setShippingMethod((current) =>
+          nextMethods.some((method) => method.key === current)
+            ? current
+            : nextMethods[0]!.key,
+        );
         localStorage.setItem(
           SHIPPING_METHODS_CACHE_KEY,
           JSON.stringify({
@@ -247,7 +259,7 @@ export default function CheckoutPage() {
     return () => {
       isCancelled = true;
     };
-  }, [backendBaseUrl, shippingMethod]);
+  }, [backendBaseUrl]);
 
   useEffect(() => {
     setAccountEmail((localStorage.getItem(AUTH_EMAIL_STORAGE_KEY) ?? "").trim());
@@ -387,6 +399,7 @@ export default function CheckoutPage() {
             companyName: manualAddress.companyName.trim(),
             phone: manualAddress.phone.trim(),
             addressLine1: manualAddress.addressLine1.trim(),
+            addressLine2: manualAddress.addressLine2.trim(),
             postcode: manualAddress.postcode.trim(),
             city: manualAddress.city.trim(),
             country: manualAddress.country.trim(),
@@ -400,6 +413,7 @@ export default function CheckoutPage() {
               "",
             phone: selectedAddress?.phone.trim() ?? "",
             addressLine1: selectedAddress?.addressLine1.trim() ?? "",
+            addressLine2: selectedAddress?.addressLine2?.trim() ?? "",
             postcode: selectedAddress?.postcode.trim() ?? "",
             city: selectedAddress?.city.trim() ?? "",
             country: selectedAddress?.country.trim() ?? "",
@@ -442,7 +456,33 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (!acceptedTerms) {
+      setAcceptedTermsError(true);
+      setSubmitOrderMessage(t("checkout.error.acceptTerms"));
+      return;
+    }
+    setAcceptedTermsError(false);
+
     const shippingDisplay = getShippingMethodDisplay(selectedShippingMethod, t);
+
+    // A previous unpaid attempt from this tab is reused by the server instead
+    // of creating a duplicate pending order on every click.
+    let pendingOrderId: number | null = null;
+    let pendingSessionId: string | null = null;
+    try {
+      const storedOrderId = Number(
+        sessionStorage.getItem(PENDING_ORDER_ID_STORAGE_KEY) ?? "",
+      );
+      const storedSessionId = (
+        sessionStorage.getItem(PENDING_SESSION_ID_STORAGE_KEY) ?? ""
+      ).trim();
+      if (Number.isInteger(storedOrderId) && storedOrderId > 0 && storedSessionId) {
+        pendingOrderId = storedOrderId;
+        pendingSessionId = storedSessionId;
+      }
+    } catch (_storageError) {
+      // ignore
+    }
 
     setIsSubmittingOrder(true);
     setSubmitOrderMessage(t("checkout.redirecting"));
@@ -472,20 +512,26 @@ export default function CheckoutPage() {
               price: orderShipping,
             },
             vatPercent: taxPercent,
+            expectedTotal: orderTotal,
+            ...(pendingOrderId != null && pendingSessionId
+              ? { pendingOrderId, pendingSessionId }
+              : {}),
             address: {
               firstName: activeAddress.firstName,
               lastName: activeAddress.lastName,
               companyName: activeAddress.companyName,
               phone: activeAddress.phone,
-              address: activeAddress.addressLine1,
+              address: [activeAddress.addressLine1, activeAddress.addressLine2]
+                .filter(Boolean)
+                .join(", "),
               postcode: activeAddress.postcode,
               city: activeAddress.city,
               country: activeAddress.country,
             },
             vatNumber: normalizedVat,
-            consentPhone: true,
-            consentEmail: true,
-            acceptedTerms: true,
+            consentPhone: marketingConsent,
+            consentEmail: marketingConsent,
+            acceptedTerms,
             attachment:
               attachmentName && attachmentBase64
                 ? {
@@ -500,18 +546,64 @@ export default function CheckoutPage() {
       const payload = (await response.json()) as {
         ok?: boolean;
         message?: string;
-        data?: { url?: string; orderId?: number; sessionId?: string };
+        code?: string;
+        data?: {
+          url?: string;
+          orderId?: number;
+          sessionId?: string;
+          total?: number;
+          shipping?: number;
+          items?: Array<{ itemNo: string; unitPrice: number }>;
+        };
       };
+      if (response.status === 409 && payload.code === "PRICE_CHANGED") {
+        // The cart showed stale prices. Show what the server will charge and
+        // let the customer confirm with a second click.
+        const serverData = payload.data ?? {};
+        if (Array.isArray(serverData.items)) {
+          applyUnitPrices(serverData.items);
+        }
+        if (typeof serverData.shipping === "number") {
+          const serverShipping = serverData.shipping;
+          const nextMethods = (
+            shippingMethods.length > 0 ? shippingMethods : FALLBACK_SHIPPING_METHODS
+          ).map((method) =>
+            method.key === selectedShippingMethod.key
+              ? { ...method, price: serverShipping }
+              : method,
+          );
+          setShippingMethods(nextMethods);
+          try {
+            localStorage.removeItem(SHIPPING_METHODS_CACHE_KEY);
+          } catch (_storageError) {
+            // ignore
+          }
+        }
+        setSubmitOrderMessage(
+          t("checkout.error.priceChanged").replace(
+            "{{total}}",
+            typeof serverData.total === "number"
+              ? formatPrice(serverData.total)
+              : "",
+          ),
+        );
+        setIsSubmittingOrder(false);
+        return;
+      }
       if (!response.ok || payload.ok !== true || !payload.data?.url) {
         throw new Error(
-          payload.message ?? `Failed with status ${response.status}`,
+          localizeApiError(payload.message, t, "checkout.error.startCheckout"),
         );
       }
 
       try {
         sessionStorage.setItem(
-          "boxmag.checkout.pendingOrderId",
+          PENDING_ORDER_ID_STORAGE_KEY,
           String(payload.data.orderId ?? ""),
+        );
+        sessionStorage.setItem(
+          PENDING_SESSION_ID_STORAGE_KEY,
+          String(payload.data.sessionId ?? ""),
         );
       } catch (_storageError) {
         // ignore
@@ -558,6 +650,9 @@ export default function CheckoutPage() {
             {t("checkout.breadcrumb.checkout")}
           </span>
         </div>
+        <h1 className="max-w-7xl mx-auto mt-4 text-2xl font-extrabold uppercase tracking-wide text-black lg:text-3xl">
+          {t("checkout.breadcrumb.checkout")}
+        </h1>
       </section>
 
       <div className="pt-8 md:pt-12 lg:pt-16" />
@@ -633,7 +728,7 @@ export default function CheckoutPage() {
           vatPercent={taxPercent}
           shipping={orderShipping}
           formatPrice={formatPrice}
-          onContinueHref="/boxesfetco"
+          onContinueHref="/boxesfefco"
           onPlaceOrder={() => void handlePlaceOrder()}
           isSubmittingOrder={isSubmittingOrder}
           submitOrderMessage={submitOrderMessage}
@@ -652,7 +747,7 @@ export default function CheckoutPage() {
     vatPercent,
     shipping,
     formatPrice,
-    onContinueHref = "/boxesfetco",
+    onContinueHref = "/boxesfefco",
     onPlaceOrder,
     isSubmittingOrder,
     submitOrderMessage,
@@ -705,6 +800,54 @@ export default function CheckoutPage() {
                 <span className="text-base font-bold">
                   {formatPrice(total)}
                 </span>
+              </div>
+              <div className="mt-4 max-w-sm space-y-3 text-left">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    data-testid="checkout-accept-terms"
+                    checked={acceptedTerms}
+                    onChange={(e) => {
+                      setAcceptedTerms(e.target.checked);
+                      if (e.target.checked) setAcceptedTermsError(false);
+                    }}
+                    aria-invalid={acceptedTermsError}
+                    className={`mt-0.5 h-5 w-5 shrink-0 rounded border-2 bg-white accent-my-red ${
+                      acceptedTermsError ? "outline outline-2 outline-red-500" : ""
+                    }`}
+                  />
+                  <span className="text-sm text-gray-700">
+                    {t("registration.acceptCheckbox")}{" "}
+                    <Link
+                      href="/regulations"
+                      target="_blank"
+                      className="font-semibold text-my-red hover:underline"
+                    >
+                      {t("registration.regulations")}
+                    </Link>{" "}
+                    {t("registration.and")}{" "}
+                    <Link
+                      href="/privacy-policy"
+                      target="_blank"
+                      className="font-semibold text-my-red hover:underline"
+                    >
+                      {t("registration.privacyPolicy")}
+                    </Link>
+                    . *
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    data-testid="checkout-marketing-consent"
+                    checked={marketingConsent}
+                    onChange={(e) => setMarketingConsent(e.target.checked)}
+                    className="mt-0.5 h-5 w-5 shrink-0 rounded border-2 bg-white accent-my-red"
+                  />
+                  <span className="text-sm text-gray-600">
+                    {t("checkout.marketingConsent")}
+                  </span>
+                </label>
               </div>
               <div className="mt-3">
                 <button

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import Link from "@/app/i18n/navigation";
 import { useSearchParams } from "next/navigation";
 import { B2b } from "../global/components/b2b";
 import { ServicesSection } from "../global/components/services-section";
@@ -13,9 +13,15 @@ import { isDevelopmentAppEnv } from "../../lib/app-env";
 import { siteEmails } from "../../lib/site-emails";
 import { clearB2bOrderSuccessPayload } from "../../lib/b2b-order-success";
 import { checkVAT, countries } from "jsvat";
-import { classifyVatLookup, fetchVatLookup, getCachedVatCompany } from "../../lib/vat-company";
+import {
+  classifyVatLookup,
+  fetchVatLookup,
+  getCachedVatCompany,
+  shouldAutofillCompany,
+} from "../../lib/vat-company";
 import { getBackendBaseUrl } from "../../lib/backend-url";
 import { useLanguage } from "../i18n/language-context";
+import { localizeApiError } from "../../lib/api-error-i18n";
 
 const inputClass =
   "w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-my-red focus:border-my-red";
@@ -48,7 +54,7 @@ function RegistrationPageContent() {
   );
   const [isLookingUpVat, setIsLookingUpVat] = useState(false);
   const [vatLookupError, setVatLookupError] = useState<string | null>(null);
-  const [vatManualNameRequired, setVatManualNameRequired] = useState(false);
+  const autofilledCompanyRef = useRef<string | null>(null);
   const [vatLookupInfo, setVatLookupInfo] = useState<string | null>(null);
   const [password, setPassword] = useState(isDevelopment && !hasQueryPrefill ? "dummy123" : "");
   const [confirmPassword, setConfirmPassword] = useState(
@@ -105,10 +111,18 @@ function RegistrationPageContent() {
 
   useEffect(() => {
     const normalizedVat = normalizeVatNumber(vatNumber);
+    const autofillCompanyName = (name: string | null | undefined) => {
+      const value = name?.trim() ?? "";
+      if (!value) return;
+      setCompanyName((prev) => {
+        if (!shouldAutofillCompany(prev, autofilledCompanyRef.current)) return prev;
+        autofilledCompanyRef.current = value;
+        return value;
+      });
+    };
+
     if (!VAT_NUMBER_REGEX.test(normalizedVat)) {
-      setCompanyName("");
       setVatLookupError(null);
-      setVatManualNameRequired(false);
       setVatLookupInfo(null);
       setIsLookingUpVat(false);
       return;
@@ -116,9 +130,8 @@ function RegistrationPageContent() {
 
     const cachedCompany = getCachedVatCompany(normalizedVat);
     if (cachedCompany) {
-      setCompanyName(cachedCompany);
+      autofillCompanyName(cachedCompany);
       setVatLookupError(null);
-      setVatManualNameRequired(false);
       setVatLookupInfo(null);
       setIsLookingUpVat(false);
       return;
@@ -137,15 +150,11 @@ function RegistrationPageContent() {
 
         const outcome = classifyVatLookup(payload);
         if (outcome.kind === "error") {
-          setCompanyName("");
-          setVatManualNameRequired(false);
-          setVatLookupError(outcome.message ?? t("contact.vatLookupFailed"));
+          setVatLookupError(t(outcome.messageKey));
           return;
         }
 
         if (outcome.kind === "manual_name") {
-          setCompanyName("");
-          setVatManualNameRequired(true);
           setVatLookupInfo(
             outcome.payload.lookupUnavailable
               ? t("contact.vatLookupUnavailableManualName")
@@ -158,8 +167,7 @@ function RegistrationPageContent() {
           return;
         }
 
-        setVatManualNameRequired(false);
-        setCompanyName(outcome.payload.companyName ?? "");
+        autofillCompanyName(outcome.payload.companyName);
         setVatLookupError(null);
       } catch (error) {
         if (
@@ -168,8 +176,6 @@ function RegistrationPageContent() {
         ) {
           return;
         }
-        setCompanyName("");
-        setVatManualNameRequired(false);
         setVatLookupError(t("contact.vatLookupFailed"));
       } finally {
         if (!isCancelled) {
@@ -266,7 +272,9 @@ function RegistrationPageContent() {
       };
 
       if (!response.ok || payload.ok !== true) {
-        throw new Error(payload.message ?? t("registration.failedFallback"));
+        throw new Error(
+          localizeApiError(payload.message, t, "registration.error.failed"),
+        );
       }
 
       if (fromSource === "b2b-order") {
@@ -309,7 +317,7 @@ function RegistrationPageContent() {
       <section className="w-full px-4 sm:px-6 lg:px-20 py-8">
         <div className="max-w-4xl mx-auto bg-my-red rounded-lg flex items-center justify-center gap-4 py-6 px-6">
           <FaUserPlus className="w-10 h-10 sm:w-12 sm:h-12 text-white shrink-0" />
-          <h1 className="text-white text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-wide">
+          <h1 className="min-w-0 break-words text-white text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-wide">
             {t("registration.title")}
           </h1>
         </div>
@@ -404,20 +412,13 @@ function RegistrationPageContent() {
                   id="reg-company"
                   type="text"
                   value={companyName}
-                  readOnly={!vatManualNameRequired}
-                  onChange={
-                    vatManualNameRequired
-                      ? (e) => setCompanyName(e.target.value)
-                      : undefined
-                  }
+                  onChange={(e) => setCompanyName(e.target.value)}
                   placeholder={
                     isLookingUpVat
                       ? t("registration.lookingUpVat")
-                      : vatManualNameRequired
-                        ? t("contact.companyNameManualPlaceholder")
-                        : t("registration.autoFilledFromVat")
+                      : t("contact.companyNameManualPlaceholder")
                   }
-                  className={vatManualNameRequired ? inputClass : lockedInputClass}
+                  className={inputClass}
                   aria-busy={isLookingUpVat}
                   required
                 />

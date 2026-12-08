@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo-pages";
 
-// Client-only page: this server layout exists only to give it its own
-// title and keep it out of search results.
-export const metadata: Metadata = buildMetadata({
-  title: "Checkout",
-  description: "Review your cart, choose shipping and pay securely for your Boxmag order.",
-  path: "/checkout",
-  noIndex: true,
-});
+// The checkout pages are client components, so their metadata lives here.
+export function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("checkout");
+}
 
 export default function CheckoutLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return children;
 }

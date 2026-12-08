@@ -11,7 +11,9 @@ const {
   sendOrderCreationEmailsMock,
   sendOrderOfferEmailToCustomerMock,
   getOrderAttachmentFromMinioMock,
+  removeOrderAttachmentFromMinioMock,
 } = vi.hoisted(() => ({
+  removeOrderAttachmentFromMinioMock: vi.fn(async () => undefined),
   queryMock: vi.fn(),
   executeMock: vi.fn(),
   getConnectionMock: vi.fn(),
@@ -52,6 +54,7 @@ vi.mock("../services/minio", () => ({
     objectName: "orders/attachments/test.pdf",
   })),
   getOrderAttachmentFromMinio: getOrderAttachmentFromMinioMock,
+  removeOrderAttachmentFromMinio: removeOrderAttachmentFromMinioMock,
   parseOrderAttachmentObjectNameFromUrl: vi.fn(
     (attachmentUrl: string) => {
       const marker = "/orders/attachments/";
@@ -277,7 +280,9 @@ describe("orders routes", () => {
     expect(Buffer.from(response.body).toString()).toBe("sample attachment");
   });
 
-  it("links business order to user when accountEmail matches order email", async () => {
+  it("links business order to user when the session email matches the order email (INV-GUEST-LINK)", async () => {
+    const token = createUserSessionToken(7, "customer@example.com");
+    if (!token) throw new Error("Failed to create user session token");
     executeMock
       .mockResolvedValueOnce([[{ id: 7 }]])
       .mockResolvedValueOnce([{ insertId: 42, affectedRows: 1 }])
@@ -318,7 +323,10 @@ describe("orders routes", () => {
       accountEmail: "customer@example.com",
     };
 
-    const response = await request(app).post("/api/orders").send(payload);
+    const response = await request(app)
+      .post("/api/orders")
+      .set("Cookie", `${USER_COOKIE_NAME}=${token}`)
+      .send(payload);
 
     expect(response.status).toBe(201);
     expect(response.body.ok).toBe(true);
@@ -330,6 +338,105 @@ describe("orders routes", () => {
     expect(connectionExecute).toHaveBeenCalled();
     const insertArgs = connectionExecute.mock.calls[0]?.[1] as unknown[];
     expect(insertArgs?.[0]).toBe(7);
+  });
+
+  it("ignores client accountEmail without a matching session (INV-GUEST-LINK)", async () => {
+    const connectionExecute = vi
+      .fn()
+      .mockResolvedValueOnce([{ insertId: 43, affectedRows: 1 }])
+      .mockResolvedValueOnce([{ affectedRows: 1 }]);
+    getConnectionMock.mockResolvedValueOnce({
+      beginTransaction: vi.fn(async () => undefined),
+      execute: connectionExecute,
+      commit: vi.fn(async () => undefined),
+      rollback: vi.fn(async () => undefined),
+      release: vi.fn(),
+    });
+
+    const response = await request(app)
+      .post("/api/orders")
+      .send({
+        ...validCreateOrderPayload(),
+        email: "victim@example.com",
+        accountEmail: "victim@example.com",
+      });
+
+    expect(response.status).toBe(201);
+    const insertArgs = connectionExecute.mock.calls[0]?.[1] as unknown[];
+    expect(insertArgs?.[0]).toBeNull();
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("serves an HTML attachment as a sandboxed download, never inline", async () => {
+    getOrderAttachmentFromMinioMock.mockResolvedValueOnce({
+      buffer: Buffer.from("<script>alert(1)</script>"),
+      contentType: "text/html",
+      size: 25,
+    });
+    queryMock.mockResolvedValueOnce([
+      [
+        {
+          id: 12,
+          attachment_name: "invoice.html",
+          attachment_object_name: "orders/attachments/invoice.html",
+          attachment_url: null,
+        },
+      ],
+    ]);
+
+    const response = await request(app)
+      .get("/api/orders/12/attachment")
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/octet-stream");
+    expect(response.headers["content-disposition"]).toMatch(/^attachment;/);
+    expect(response.headers["content-security-policy"]).toContain("sandbox");
+  });
+
+  it("serves SVG attachments as downloads", async () => {
+    getOrderAttachmentFromMinioMock.mockResolvedValueOnce({
+      buffer: Buffer.from("<svg onload=alert(1)>"),
+      contentType: "image/svg+xml",
+      size: 21,
+    });
+    queryMock.mockResolvedValueOnce([
+      [
+        {
+          id: 12,
+          attachment_name: "logo.svg",
+          attachment_object_name: "orders/attachments/logo.svg",
+          attachment_url: null,
+        },
+      ],
+    ]);
+
+    const response = await request(app)
+      .get("/api/orders/12/attachment")
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.headers["content-type"]).toContain("application/octet-stream");
+    expect(response.headers["content-disposition"]).toMatch(/^attachment;/);
+  });
+
+  it("keeps PDF attachments viewable inline", async () => {
+    queryMock.mockResolvedValueOnce([
+      [
+        {
+          id: 12,
+          attachment_name: "specs.pdf",
+          attachment_object_name: "orders/attachments/specs.pdf",
+          attachment_url: null,
+        },
+      ],
+    ]);
+
+    const response = await request(app)
+      .get("/api/orders/12/attachment")
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.headers["content-type"]).toContain("application/pdf");
+    expect(response.headers["content-disposition"]).toMatch(/^inline;/);
   });
 
   it("returns guest B2B order for authenticated user after account creation", async () => {
@@ -395,6 +502,8 @@ describe("orders routes", () => {
       expect.stringContaining("LOWER(c.email) = ?"),
       [userEmail, userEmail],
     );
+    // Abandoned card checkouts are hidden from the customer's order list.
+    expect(String(queryMock.mock.calls[0]?.[0])).toContain("NOT (o.payment_status = 'failed'");
   });
 
   it("returns 401 for order listing without admin auth or email filter", async () => {
@@ -440,8 +549,11 @@ describe("orders routes", () => {
           first_name: "Ana",
           surname: "Ionescu",
           company_name: "Boxmag SRL",
+          vat_number: "RO123456",
           email: "ana@example.com",
           phone: "+40700000000",
+          address: "Str. Fabricii 1, Hala 2",
+          postcode: "010101",
           city: "Bucuresti",
           country: "RO",
         },
@@ -457,6 +569,12 @@ describe("orders routes", () => {
     expect(response.body.ok).toBe(true);
     expect(response.body.data.orderNumber).toBe("ORD-0012");
     expect(response.body.data.email).toBe("ana@example.com");
+    expect(response.body.data).toMatchObject({
+      vatNumber: "RO123456",
+      address: "Str. Fabricii 1, Hala 2",
+      postcode: "010101",
+      city: "Bucuresti",
+    });
     expect(queryMock).toHaveBeenCalledWith(
       expect.stringContaining("WHERE o.id = ?"),
       [12],
@@ -608,7 +726,97 @@ describe("orders routes", () => {
     expect(response.status).toBe(200);
     expect(response.body.ok).toBe(true);
     expect(response.body.data).toHaveLength(1);
-    expect(queryMock).toHaveBeenCalledWith(expect.stringContaining("FROM orders o"));
+    expect(queryMock).toHaveBeenCalledWith(expect.stringContaining("FROM orders o"), []);
+  });
+
+  it("filters admin order list by status, payment status and search", async () => {
+    const response = await request(app)
+      .get("/api/orders")
+      .query({ status: "new", paymentStatus: "paid", q: "ORD-0012" })
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.status).toBe(200);
+    const [sql, params] = queryMock.mock.calls[0] ?? [];
+    expect(String(sql)).toContain("o.status = ?");
+    expect(String(sql)).toContain("o.payment_status = ?");
+    expect(String(sql)).toContain("o.id = ? OR LOWER(c.email) LIKE ?");
+    expect(params).toEqual(["new", "paid", 12, "%ord-0012%", "%ord-0012%", "%ord-0012%"]);
+  });
+
+  it("ignores unknown status filters and escapes LIKE wildcards", async () => {
+    await request(app)
+      .get("/api/orders")
+      .query({ status: "deleted", q: "50%_off" })
+      .set("Cookie", await adminCookieHeader());
+
+    const [sql, params] = queryMock.mock.calls[0] ?? [];
+    expect(String(sql)).not.toContain("o.status = ?");
+    const escaped = String.raw`%50\%\_off%`;
+    expect(params).toEqual([escaped, escaped, escaped]);
+  });
+
+  it("shows abandoned checkouts only with includeAbandoned=true", async () => {
+    await request(app)
+      .get("/api/orders")
+      .query({ includeAbandoned: "true" })
+      .set("Cookie", await adminCookieHeader());
+
+    expect(String(queryMock.mock.calls[0]?.[0])).not.toContain("NOT (o.payment_status");
+  });
+
+  it("paginates with LIMIT/OFFSET and reports the total", async () => {
+    queryMock
+      .mockResolvedValueOnce([[]])
+      .mockResolvedValueOnce([[{ total: 57 }]]);
+
+    const response = await request(app)
+      .get("/api/orders")
+      .query({ page: "3", pageSize: "25" })
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.status).toBe(200);
+    expect(response.body.meta).toEqual({ total: 57, page: 3, pageSize: 25 });
+    const [sql, params] = queryMock.mock.calls[0] ?? [];
+    expect(String(sql)).toContain("LIMIT ? OFFSET ?");
+    expect(params).toEqual([25, 50]);
+    expect(String(queryMock.mock.calls[1]?.[0])).toContain("COUNT(*) AS total");
+  });
+
+  it("caps pageSize at 100", async () => {
+    queryMock.mockResolvedValueOnce([[]]).mockResolvedValueOnce([[{ total: 0 }]]);
+
+    const response = await request(app)
+      .get("/api/orders")
+      .query({ page: "1", pageSize: "5000" })
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.body.meta.pageSize).toBe(100);
+  });
+
+  it("removes the uploaded attachment when the order insert fails", async () => {
+    getConnectionMock.mockResolvedValueOnce({
+      beginTransaction: vi.fn(async () => undefined),
+      execute: vi.fn(async () => {
+        throw new Error("db down");
+      }),
+      commit: vi.fn(async () => undefined),
+      rollback: vi.fn(async () => undefined),
+      release: vi.fn(),
+    });
+
+    const response = await request(app)
+      .post("/api/orders")
+      .send({
+        ...validCreateOrderPayload(),
+        attachmentName: "specs.pdf",
+        attachmentBase64: Buffer.from("pdf").toString("base64"),
+        attachmentMimeType: "application/pdf",
+      });
+
+    expect(response.status).toBe(500);
+    expect(removeOrderAttachmentFromMinioMock).toHaveBeenCalledWith(
+      "orders/attachments/test.pdf",
+    );
   });
 
   it("returns configured offer senders for admin", async () => {
@@ -787,6 +995,114 @@ describe("orders routes", () => {
       .patch("/api/orders/999/status")
       .set("Cookie", adminCookie)
       .send({ status: "completed" });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("filters the admin list by archive state only when archived is passed", async () => {
+    const adminCookie = await adminCookieHeader();
+
+    await request(app).get("/api/orders").set("Cookie", adminCookie);
+    expect(String(queryMock.mock.calls[0]?.[0])).not.toContain("archived_at IS");
+
+    queryMock.mockClear();
+    await request(app)
+      .get("/api/orders")
+      .query({ archived: "false" })
+      .set("Cookie", adminCookie);
+    expect(String(queryMock.mock.calls[0]?.[0])).toContain("o.archived_at IS NULL");
+
+    queryMock.mockClear();
+    await request(app)
+      .get("/api/orders")
+      .query({ archived: "true" })
+      .set("Cookie", adminCookie);
+    expect(String(queryMock.mock.calls[0]?.[0])).toContain("o.archived_at IS NOT NULL");
+  });
+
+  it("returns archivedAt in the order list", async () => {
+    queryMock.mockResolvedValueOnce([
+      [
+        {
+          id: 7,
+          box_type_name: "Box",
+          size_type: "standard",
+          quantity: 100,
+          status: "new",
+          archived_at: "2026-12-05T10:00:00.000Z",
+          created_at: "2026-12-01T10:00:00.000Z",
+        },
+      ],
+    ]);
+
+    const response = await request(app)
+      .get("/api/orders")
+      .set("Cookie", await adminCookieHeader());
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].archivedAt).toBe("2026-12-05T10:00:00.000Z");
+  });
+
+  it("rejects archiving without admin auth", async () => {
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .send({ archived: true });
+
+    expect(response.status).toBe(401);
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an archive payload that is not a boolean", async () => {
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: "yes" });
+
+    expect(response.status).toBe(400);
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("archives an order without touching status or payment", async () => {
+    executeMock.mockResolvedValueOnce([{ affectedRows: 1 }]);
+    queryMock.mockResolvedValueOnce([[{ archived_at: "2026-12-05T10:00:00.000Z" }]]);
+
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: true });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({
+      id: 12,
+      archivedAt: "2026-12-05T10:00:00.000Z",
+    });
+    const [sql, params] = executeMock.mock.calls[0] ?? [];
+    expect(String(sql)).toContain("archived_at = COALESCE(archived_at, CURRENT_TIMESTAMP)");
+    expect(String(sql)).not.toMatch(/status/);
+    expect(params).toEqual([12]);
+  });
+
+  it("restores an archived order", async () => {
+    executeMock.mockResolvedValueOnce([{ affectedRows: 1 }]);
+    queryMock.mockResolvedValueOnce([[{ archived_at: null }]]);
+
+    const response = await request(app)
+      .patch("/api/orders/12/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: false });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ id: 12, archivedAt: null });
+    expect(String(executeMock.mock.calls[0]?.[0])).toContain("archived_at = NULL");
+  });
+
+  it("returns 404 when archiving a missing order", async () => {
+    executeMock.mockResolvedValueOnce([{ affectedRows: 0 }]);
+
+    const response = await request(app)
+      .patch("/api/orders/999/archive")
+      .set("Cookie", await adminCookieHeader())
+      .send({ archived: true });
 
     expect(response.status).toBe(404);
   });
