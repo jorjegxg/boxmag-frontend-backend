@@ -9,12 +9,17 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
       disallow: [
-        "/admin/",
-        "/checkout/",
-        "/account/",
+        // No trailing slash: robots rules are prefix matches, so "/checkout/"
+        // would leave "/checkout" itself crawlable.
+        "/admin",
+        "/checkout",
+        "/account",
         "/order-summary",
+        "/business/order-success",
         "/registration",
         "/verify-email",
+        "/forgot-password",
+        "/reset-password",
         "/mobile-app-svg",
       ],
     },

@@ -1,3 +1,13 @@
+import type { Metadata } from "next";
+import { buildMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildMetadata({
+  title: "Mobile UI Mockup",
+  description: "Internal static SVG mockup of the Boxmag mobile interface.",
+  path: "/mobile-app-svg",
+  noIndex: true,
+});
+
 export default function MobileAppSvgPage() {
   return (
     <div className="min-h-screen bg-gray-100 px-4 py-10">
