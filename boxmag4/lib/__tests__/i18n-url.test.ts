@@ -158,7 +158,7 @@ describe("proxy language routing (INV-I18N-URL)", () => {
 describe("localized metadata (INV-I18N-URL)", () => {
   it("gives each language its own title, canonical and hreflang set", () => {
     const ro = pageMetadataFor("about", "ro");
-    expect(ro.title).toBe("Despre noi — producător de ambalaje din carton ondulat");
+    expect(ro.title).toBe("Despre noi — fabrică de ambalaje din carton ondulat");
     expect(String(ro.alternates?.canonical)).toMatch(/\/ro\/about$/);
 
     const languages = ro.alternates?.languages as Record<string, string>;

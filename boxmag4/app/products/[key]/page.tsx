@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { buildMetadata } from "@/lib/seo";
+import { buildMetadata, productSeoTitle } from "@/lib/seo";
 import { getRequestLanguage, tServer } from "@/lib/i18n-server";
 import { withLocalePrefix } from "@/app/i18n/routing";
 import type { Language } from "@/app/i18n/translations";
@@ -140,24 +140,21 @@ function describeFull(
   return `${title} in corrugated cardboard — ${sizeText}, tiered pricing from 100 pcs and delivery across Europe. Order online from Boxmag.`;
 }
 
-const FALLBACK_TEXT: Record<Language, { title: string; description: string; suffix: string }> = {
+const FALLBACK_TEXT: Record<Language, { title: string; description: string }> = {
   en: {
     title: "Corrugated Box",
     description:
       "Corrugated cardboard boxes from Boxmag — stock sizes, tiered pricing and delivery across Europe.",
-    suffix: "Corrugated Boxes",
   },
   ro: {
     title: "Cutie din carton ondulat",
     description:
       "Cutii din carton ondulat de la Boxmag — dimensiuni standard, prețuri pe praguri de cantitate și livrare în toată Europa.",
-    suffix: "cutii din carton ondulat",
   },
   de: {
     title: "Wellpappkarton",
     description:
       "Wellpappkartons von Boxmag — Standardgrößen, Staffelpreise und Lieferung in ganz Europa.",
-    suffix: "Wellpappkartons",
   },
 };
 
@@ -210,11 +207,8 @@ export async function generateMetadata({
   const { boxType, products } = resolved;
   const title = localizedTitle(boxType, language);
 
-  // Long (Romanian/German) names would get cut mid-suffix; keep the name whole.
-  const fullTitle = `${title} — ${fallback.suffix}`;
-
   return buildMetadata({
-    title: fullTitle.length <= 60 ? fullTitle : title,
+    title: productSeoTitle(title, language),
     description: describe(title, products, language),
     path,
     image: productImages(boxType)[0],

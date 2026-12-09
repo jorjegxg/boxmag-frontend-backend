@@ -26,6 +26,39 @@ export const SITE_NAME = "Boxmag";
 const TITLE_MAX = 60;
 const DESCRIPTION_MAX = 160;
 
+/** What the root layout's title template appends to every page title. */
+export const TITLE_BRAND_SUFFIX = ` | ${SITE_NAME}`;
+
+/** Room left for a page's own title so the full "<title> | Boxmag" fits 60 chars. */
+export const PAGE_TITLE_MAX = TITLE_MAX - TITLE_BRAND_SUFFIX.length;
+
+/** A word showing the name already says what the product is made of. */
+const MATERIAL_PATTERN: Record<Language, RegExp> = {
+  en: /corrugated|cardboard/i,
+  ro: /carton/i,
+  de: /wellpapp|karton/i,
+};
+
+const ADD_MATERIAL: Record<Language, (name: string) => string> = {
+  en: (name) => `${name} — Corrugated Boxes`,
+  // "Cutii pizza din carton ondulat" — not "… — cutii din carton ondulat",
+  // which repeats "cutii" and calls an envelope a box.
+  ro: (name) => `${name} din carton ondulat`,
+  de: (name) => `${name} — Wellpappkartons`,
+};
+
+/**
+ * Search title of a product page (without the "| Boxmag" suffix): the box type
+ * name plus the material, unless the name already mentions it or the result
+ * would not fit next to the brand — then the name alone, never cut.
+ */
+export function productSeoTitle(name: string, language: Language): string {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (MATERIAL_PATTERN[language].test(trimmed)) return trimmed;
+  const withMaterial = ADD_MATERIAL[language](trimmed);
+  return withMaterial.length <= PAGE_TITLE_MAX ? withMaterial : trimmed;
+}
+
 /** 1200x630 share image used when a page has no image of its own. */
 export const DEFAULT_OG_IMAGE = {
   url: "/og-image.jpg",

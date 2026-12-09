@@ -47,7 +47,7 @@ export const PAGE_SEO = {
           "Browse Boxmag's catalogue of corrugated cardboard boxes. Internal dimensions, cardboard quality and tiered pricing from 100 pcs upwards.",
       },
       ro: {
-        title: "Magazin cutii din carton ondulat — dimensiuni și prețuri",
+        title: "Magazin cutii carton ondulat — mărimi și prețuri",
         description:
           "Catalogul Boxmag de cutii din carton ondulat: dimensiuni interioare, calitatea cartonului și prețuri pe praguri de cantitate, de la 100 buc.",
       },
@@ -87,7 +87,7 @@ export const PAGE_SEO = {
           "Boxmag is the online shop of REKO PACKAGING, a corrugated packaging manufacturer in Radauti, Suceava, serving e-commerce and industrial clients.",
       },
       ro: {
-        title: "Despre noi — producător de ambalaje din carton ondulat",
+        title: "Despre noi — fabrică de ambalaje din carton ondulat",
         description:
           "Boxmag este magazinul online al REKO PACKAGING, producător de ambalaje din carton ondulat din Rădăuți, Suceava, pentru clienți e-commerce și industriali.",
       },
