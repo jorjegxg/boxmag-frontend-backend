@@ -248,7 +248,7 @@ describe("/checkout", () => {
       expect(req.body.email).to.eq(TEST_EMAIL);
       expect(req.body.address.firstName).to.eq("Ana");
       expect(req.body.address.lastName).to.eq("Popescu");
-      expect(req.body.address.address).to.eq("Str. Depozit 15");
+      expect(req.body.address.address).to.eq("Str. Depozit 15, Hala B");
       expect(req.body.address.city).to.eq("Radauti");
       expect(req.body.address.country).to.eq("RO");
       expect(req.body.shipping.key).to.eq("standard");

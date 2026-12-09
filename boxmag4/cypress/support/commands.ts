@@ -353,8 +353,10 @@ Cypress.Commands.add(
 
     cy.wait(["@getShippingMethods", "@getCheckoutAddresses", "@getCheckoutProfile"]);
     // Profile seeds VAT into the form; wait so Place order is not raced.
-    cy.get("#checkout-vatNumber").should("have.value", "RO12345678");
-    cy.get("#checkout-companyName").should("not.have.value", "");
+    // Under Strict Mode (`next dev`) the first profile request is aborted and
+    // the form fills from the second one, which can take longer than 4 s.
+    cy.get("#checkout-vatNumber", { timeout: 10000 }).should("have.value", "RO12345678");
+    cy.get("#checkout-companyName", { timeout: 10000 }).should("not.have.value", "");
   },
 );
 

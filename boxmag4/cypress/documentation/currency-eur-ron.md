@@ -26,13 +26,13 @@ Viewport ≥ `lg` (TopBar selectors `max-md:hidden`). Cypress default: 1280×800
 ### 1. Switch TopBar → RON (shop, PDP, checkout)
 
 1. Mock `GET **/api/exchange-rate/eur-ron` cu `rate: 5`
-2. Mock catalog shop/PDP (preț `withTax: 11.9`)
-3. Visit `/shop` cu moneda EUR
-4. **CHECK:** `from € 11.90` (EN default `shop.priceFrom`; limba default = en)
-5. Select `RON`
-6. **CHECK:** `from 59.50 lei` (11.9 × 5)
-7. Visit PDP `/products/standard?itemNo=STD-001`
-8. **CHECK:** preț brut RON (`5950.00 lei` = 11.9 × 100 × 5)
+2. Visit `/shop` cu moneda EUR — `/shop` e randat pe server din catalogul real (seed), deci nu se poate mock-ui
+3. Citește prețul EUR al cardului din seed „Flaps Box - Fefco 201” (`from € X`)
+4. Select `RON`
+5. **CHECK:** `from (X × 5) lei`
+6. Mock catalog PDP (cheia din seed `boxfix-fefco-703-b-wave`, `withoutTax: 10`) și visit `/products/boxfix-fefco-703-b-wave?itemNo=STD-001`
+7. **CHECK:** moneda a rămas RON după navigare (`INV-PREFS-PERSIST`)
+8. **CHECK:** preț brut RON (`6050.00 lei` = (10 × 100 + TVA 21%) × 5, `INV-PDP-GROSS`)
 9. Visit checkout (guest, cart seed `unitPrice: 12.5`, qty 100)
 10. **CHECK:** subtotal RON (`6250.00 lei` = 1250 × 5)
 
@@ -84,4 +84,4 @@ cd boxmag4
 npx cypress run --spec cypress/e2e/currency-eur-ron.cy.ts
 ```
 
-Frontend pe `:3006`. Backend pe `:3005` (sau mock full pe exchange-rate). Spec-ul mock-uiește rate + catalog — nu depinde de date DB reale.
+Frontend pe `:3006`. Backend pe `:3005` (sau mock full pe exchange-rate). Spec-ul mock-uiește cursul și catalogul PDP; cardurile din `/shop` vin din seed (`reset_and_seed.sql`, DB resetat înainte de rulare), iar prețul lor se citește din pagină (seed-ul are prețuri aleatorii).

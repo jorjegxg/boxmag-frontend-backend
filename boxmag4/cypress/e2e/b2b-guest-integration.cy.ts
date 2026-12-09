@@ -53,10 +53,8 @@ describe("b2b-guest-integration", () => {
     cy.get<number>("@orderId").then((orderId) => {
       const notifyTo =
         (Cypress.env("ordersNotificationTo") as string) || "orders@boxmag.eu";
-      cy.task("assertOrderNotificationEmailLog", {
-        orderId,
-        mustIncludeRecipient: "orders@boxmag.eu",
-      });
+      // Recipient defaults to the orders@ entry of ORDERS_NOTIFICATION_TO.
+      cy.task("assertOrderNotificationEmailLog", { orderId });
       cy.log(
         `CHECK: backend sent order_notification_email_sent for orderId=${orderId} (ORDERS_NOTIFICATION_TO=${notifyTo})`,
       );
@@ -81,7 +79,7 @@ describe("b2b-guest-integration", () => {
         assertAdminOrderDetail(orderNumber, orderPayload);
 
         cy.log(
-          `MANUAL CHECK: open info@boxmag.eu and orders@boxmag.eu (Inbox + Spam) for subject "Cerere oferta noua ${orderNumber}".`,
+          `MANUAL CHECK: open the ORDERS_NOTIFICATION_TO inboxes (${String(Cypress.env("ordersNotificationTo"))}; Mailpit locally) for subject "Cerere oferta noua ${orderNumber}".`,
         );
         cy.log(
           `MANUAL CHECK: open ${GUEST_EMAIL} and confirm the B2B order confirmation email for ${orderNumber} was received.`,

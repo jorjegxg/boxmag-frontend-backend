@@ -258,10 +258,15 @@ describe("Contact page – submit corect (mock API)", () => {
 
     cy.wait("@contactPost");
 
-    cy.get("#firstName").should("have.value", "");
-    cy.get("#surname").should("have.value", "");
-    cy.get("#email").should("have.value", "");
-    cy.get("#message").should("have.value", "");
+    // Dev mode resets to its demo values instead of empty fields.
+    const dev = Cypress.env("devAutofill") === true;
+    cy.get("#firstName").should("have.value", dev ? "John" : "");
+    cy.get("#surname").should("have.value", dev ? "Doe" : "");
+    cy.get("#message").should(
+      "have.value",
+      dev ? "Hello! This is a test message generated in dev mode." : "",
+    );
+    if (!dev) cy.get("#email").should("have.value", "");
   });
 });
 

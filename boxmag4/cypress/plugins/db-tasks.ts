@@ -435,6 +435,7 @@ function dockerLogsUnavailable(stderr: string, errorMessage: string): boolean {
   const text = `${stderr}\n${errorMessage}`.toLowerCase();
   return (
     text.includes("no such container") ||
+    text.includes("container missing") ||
     text.includes("no such object") ||
     text.includes("is not running") ||
     text.includes("enoent") ||
@@ -451,6 +452,18 @@ function dockerLogsUnavailable(stderr: string, errorMessage: string): boolean {
  * (host-run backend without a container) so callers can soft-skip.
  */
 function readBackendContainerLogs(tail: number): string | null {
+  // Host-run backend (`npm run dev`, systemd `next dev` instance): the
+  // boxmag4-backend container is missing or stopped (kept for rollback), and its
+  // old logs would make the check fail on a backend that did send the email.
+  const inspect = spawnSync(
+    "docker",
+    ["inspect", "-f", "{{.State.Running}}", "boxmag4-backend"],
+    { encoding: "utf8", cwd: REPO_ROOT },
+  );
+  if (!inspect.error && (inspect.status !== 0 || inspect.stdout.trim() !== "true")) {
+    return null;
+  }
+
   const dockerResult = spawnSync(
     "docker",
     ["logs", "boxmag4-backend", "--tail", String(tail)],
@@ -522,6 +535,10 @@ const req = http.request({
   path: '/containers/boxmag4-backend/logs?stdout=1&stderr=1&tail=${tail}',
   method: 'GET',
 }, (res) => {
+  if (res.statusCode !== 200) {
+    console.error('docker API ' + res.statusCode + ' (container missing?)');
+    process.exit(1);
+  }
   res.on('data', (c) => chunks.push(c));
   res.on('end', () => {
     const buf = Buffer.concat(chunks);

@@ -28,7 +28,9 @@ describe("/forgot-password", () => {
     cy.get("#forgot-email").type("  Buyer@Example.com ");
     cy.contains("button", "Send reset link").click();
 
-    cy.wait("@forgot").its("request.body").should("deep.equal", { email: "buyer@example.com" });
+    cy.wait("@forgot")
+      .its("request.body")
+      .should("deep.equal", { email: "buyer@example.com", locale: "en" });
     cy.contains("Check your email").should("exist");
   });
 

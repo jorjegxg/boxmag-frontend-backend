@@ -3,17 +3,19 @@
  */
 
 describe("API failure resilience", () => {
-  it("shop survives box-types 500 without crash", () => {
-    cy.intercept("GET", "**/api/box-types", {
+  it("shop keeps the server-rendered cards when browser API calls fail", () => {
+    // /shop renders the catalog on the server; a failing API seen from the
+    // browser (header search, etc.) must not blank or crash the page.
+    cy.intercept("GET", "**/api/box-types*", {
       statusCode: 500,
       body: { ok: false, message: "boom" },
     }).as("boxTypesFail");
 
     cy.visit("/shop");
-    cy.wait("@boxTypesFail");
-    cy.get("body").should("exist");
+    cy.waitForHydration();
     cy.location("pathname").should("eq", "/shop");
-    cy.get("p.text-red-600", { timeout: 10000 }).should("exist");
+    cy.get("article").should("have.length.at.least", 1);
+    cy.contains("Flaps Box - Fefco 201").should("be.visible");
   });
 
   it("business survives box-types 500 without crash", () => {

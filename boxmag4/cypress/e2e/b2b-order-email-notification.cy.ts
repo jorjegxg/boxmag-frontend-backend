@@ -1,6 +1,7 @@
 /**
  * Asserts B2B order creation sends the internal notification email
- * (ORDERS_NOTIFICATION_TO must include orders@boxmag.eu).
+ * (to the orders@ mailbox listed in ORDERS_NOTIFICATION_TO — the test
+ * mailbox locally, e.g. orders@boxmag.test via Mailpit).
  *
  * Hits the local backend directly — no UI dependency.
  */
@@ -45,7 +46,7 @@ describe("b2b-order-email-notification", () => {
     });
   });
 
-  it("POST /api/orders sends notification that includes orders@boxmag.eu", () => {
+  it("POST /api/orders sends notification to the configured orders@ mailbox", () => {
     cy.request({
       method: "POST",
       url: `${BACKEND_URL}/api/orders`,
@@ -66,16 +67,14 @@ describe("b2b-order-email-notification", () => {
       const orderId = response.body.data.id as number;
       expect(orderId).to.be.a("number");
 
-      cy.task("assertOrderNotificationEmailLog", {
-        orderId,
-        mustIncludeRecipient: "orders@boxmag.eu",
-      });
+      // Recipient defaults to the orders@ entry of ORDERS_NOTIFICATION_TO.
+      cy.task("assertOrderNotificationEmailLog", { orderId });
 
       cy.log(
-        `CHECK: orderId=${orderId} notification logged to ORDERS_NOTIFICATION_TO (includes orders@boxmag.eu)`,
+        `CHECK: orderId=${orderId} notification logged to ORDERS_NOTIFICATION_TO=${String(Cypress.env("ordersNotificationTo"))}`,
       );
       cy.log(
-        `MANUAL CHECK: inbox/spam for info@boxmag.eu and orders@boxmag.eu — subject "Cerere oferta noua ORD-${String(orderId).padStart(4, "0")}"`,
+        `MANUAL CHECK: the ORDERS_NOTIFICATION_TO inboxes (Mailpit locally) — subject "Cerere oferta noua ORD-${String(orderId).padStart(4, "0")}"`,
       );
     });
   });

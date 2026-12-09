@@ -7,8 +7,15 @@
  * - Selector de mărime (size-option) comută SKU + preț când tipul are mai multe produse
  * - Cantitate: butonul minus nu scade sub 100; butonul pallet adaugă 9000
  * - Add to cart scrie corect în localStorage (boxmag.cart)
- * - Tip de cutie / produs inexistent -> "Product not found."
+ * - Tip de cutie inexistent -> 404 de la server; tip inactiv -> "Product not found."
+ *
+ * Serverul verifică cheia în catalogul real (404 / JSON-LD), deci testele
+ * folosesc o cheie din `reset_and_seed.sql`; datele afișate vin din fetch-ul
+ * din browser, care e interceptat.
  */
+
+/** Seeded box type id 1 (`reset_and_seed.sql`). */
+const SEEDED_KEY = "boxfix-fefco-703-b-wave";
 
 type MockBoxTypeImage = {
   id: number;
@@ -32,13 +39,14 @@ type MockProduct = {
   itemNo: string;
   productName: string;
   internalDimensionsMM?: { l: number; w: number; h: number };
+  palletPcs?: number;
   prices: Array<{ id: number; name: string; withoutTax: number; withTax: number }>;
 };
 
 const mockBoxType: MockBoxType = {
   id: 1,
   title: "Standard Boxes",
-  key: "standard",
+  key: SEEDED_KEY,
   images: [
     { id: 11, url: "/b2b/boxes/box.png", sortOrder: 1, altText: null, isPrimary: false },
     { id: 12, url: "/b2b/boxes/envelope.png", sortOrder: 0, altText: null, isPrimary: true },
@@ -53,6 +61,8 @@ const mockProducts: MockProduct[] = [
     itemNo: "STD-001",
     productName: "Standard Box 300x200",
     internalDimensionsMM: { l: 300, w: 200, h: 150 },
+    // the pallet button adds the product's pallet quantity
+    palletPcs: 9000,
     prices: [
       { id: 1, name: "<100", withoutTax: 0.6, withTax: 0.714 },
       { id: 2, name: "300", withoutTax: 0.45, withTax: 0.5355 },
@@ -104,7 +114,7 @@ const visitPdp = (path: string) => {
 describe("/products/[key] – PDP", () => {
   it("încarcă galeria de imagini cu imaginea primary prima și tabelul de prețuri fără tier-ul legacy <100", () => {
     interceptPdpApis();
-    visitPdp("/products/standard?itemNo=STD-001");
+    visitPdp(`/products/${SEEDED_KEY}?itemNo=STD-001`);
     cy.wait(["@getBoxTypes", "@getProducts"]);
 
     cy.contains("h1", "Standard Box 300x200").should("be.visible");
@@ -127,18 +137,20 @@ describe("/products/[key] – PDP", () => {
 
   it("?itemNo= selectează SKU-ul corect și actualizează prețul afișat", () => {
     interceptPdpApis();
-    visitPdp("/products/standard?itemNo=STD-002");
+    visitPdp(`/products/${SEEDED_KEY}?itemNo=STD-002`);
     cy.wait(["@getBoxTypes", "@getProducts"]);
 
     cy.contains("h1", "Standard Box 400x300").should("be.visible");
     cy.contains(/Reference:\s*STD-002/).should("exist");
     // pret net implicit (100 buc x 0.55 fara TVA)
     cy.contains("€ 55.00").should("be.visible");
+    // brut ca la checkout: 55.00 + TVA 21% pe total (11.55), nu 100 x 0.6545 (INV-PDP-GROSS)
+    cy.contains("€ 66.55").should("be.visible");
   });
 
   it("selectorul de mărime schimbă SKU-ul și prețul când tipul are mai multe produse", () => {
     interceptPdpApis();
-    visitPdp("/products/standard?itemNo=STD-001");
+    visitPdp(`/products/${SEEDED_KEY}?itemNo=STD-001`);
     cy.wait(["@getBoxTypes", "@getProducts"]);
 
     cy.contains("€ 45.00").should("be.visible"); // 100 x 0.45
@@ -150,7 +162,7 @@ describe("/products/[key] – PDP", () => {
 
   it("cantitatea nu scade sub 100", () => {
     interceptPdpApis();
-    visitPdp("/products/standard?itemNo=STD-001");
+    visitPdp(`/products/${SEEDED_KEY}?itemNo=STD-001`);
     cy.wait(["@getBoxTypes", "@getProducts"]);
 
     cy.contains("span", "100").should("be.visible");
@@ -161,7 +173,7 @@ describe("/products/[key] – PDP", () => {
 
   it("butonul + 9000 adaugă la cantitatea curentă (100 + 9000 = 9100), consistent cu /boxesfefco", () => {
     interceptPdpApis();
-    visitPdp("/products/standard?itemNo=STD-001");
+    visitPdp(`/products/${SEEDED_KEY}?itemNo=STD-001`);
     cy.wait(["@getBoxTypes", "@getProducts"]);
 
     cy.contains("span", "100").should("be.visible");
@@ -171,7 +183,7 @@ describe("/products/[key] – PDP", () => {
 
   it("Add to cart adaugă produsul selectat în localStorage (boxmag.cart)", () => {
     interceptPdpApis();
-    visitPdp("/products/standard?itemNo=STD-001");
+    visitPdp(`/products/${SEEDED_KEY}?itemNo=STD-001`);
     cy.wait(["@getBoxTypes", "@getProducts"]);
 
     cy.contains("button", "Add to cart").click();
@@ -190,18 +202,24 @@ describe("/products/[key] – PDP", () => {
     });
   });
 
-  it("tip de cutie inexistent afișează 'Product not found.'", () => {
-    interceptPdpApis();
-    visitPdp("/products/does-not-exist");
-    cy.wait(["@getBoxTypes"]);
-    cy.contains("Product not found.").should("be.visible");
+  it("tip de cutie inexistent răspunde 404 cu pagina „Page not found”", () => {
+    cy.request({ url: "/products/does-not-exist", failOnStatusCode: false })
+      .its("status")
+      .should("eq", 404);
+    // React dev builds (`next dev`) can throw a harmless Performance.measure
+    // error while rendering the not-found page; it is not an app failure.
+    cy.on("uncaught:exception", (error) =>
+      error.message.includes("cannot have a negative time stamp") ? false : undefined,
+    );
+    cy.visit("/products/does-not-exist", { failOnStatusCode: false });
+    cy.contains("Page not found").should("be.visible");
   });
 
   it("box type inactiv nu e găsit pe PDP", () => {
     interceptPdpApis({
       boxTypes: [{ ...mockBoxType, isActive: false }],
     });
-    visitPdp("/products/standard");
+    visitPdp(`/products/${SEEDED_KEY}`);
     cy.wait(["@getBoxTypes"]);
     cy.contains("Product not found.").should("be.visible");
   });

@@ -4,7 +4,11 @@
  * Docs: cypress/documentation/currency-eur-ron.md
  *
  * Scenarii:
- *  1. TopBar → RON: prețuri reformate pe shop, PDP, checkout
+ *  1. TopBar → RON: prețuri reformate pe shop, PDP, checkout (alegerea rămâne
+ *     la navigare — INV-PREFS-PERSIST)
+ *
+ * /shop e randat pe server din catalogul real (seed), deci testele citesc
+ * prețul EUR al unui card din seed; PDP-ul își ia datele din browser (mock).
  *  2. Mount apelează /api/exchange-rate/eur-ron; RON folosește rate
  *  3. Eșec API curs → fallback grațios (sumă EUR + suffix lei)
  *  4. Moneda persistă în localStorage după reload
@@ -48,7 +52,14 @@ const mockExchangeRateFail = () => {
   }).as("getExchangeRateFail");
 };
 
-const mockCatalog = () => {
+/** Seeded box type id 1 (`reset_and_seed.sql`): the PDP server checks the key. */
+const SEEDED_KEY = "boxfix-fefco-703-b-wave";
+/** Seeded single-size card on /shop (server-rendered from the real catalog). */
+const SHOP_CARD = "Flaps Box - Fefco 201";
+const UNIT_WITHOUT_TAX = 10;
+
+/** PDP data comes from the browser fetch, so it can be mocked. */
+const mockPdpCatalog = () => {
   cy.intercept("GET", "**/api/box-types", {
     statusCode: 200,
     body: {
@@ -57,7 +68,7 @@ const mockCatalog = () => {
         {
           id: 1,
           title: "Standard Boxes",
-          key: "standard",
+          key: SEEDED_KEY,
           images: [
             {
               id: 11,
@@ -73,7 +84,7 @@ const mockCatalog = () => {
     },
   }).as("getBoxTypes");
 
-  cy.intercept("GET", "**/api/box-types/*/products", {
+  cy.intercept("GET", "**/api/box-types/1/products", {
     statusCode: 200,
     body: {
       ok: true,
@@ -88,7 +99,7 @@ const mockCatalog = () => {
             {
               id: 1,
               name: "300",
-              withoutTax: 10,
+              withoutTax: UNIT_WITHOUT_TAX,
               withTax: UNIT_WITH_TAX,
             },
           ],
@@ -97,6 +108,19 @@ const mockCatalog = () => {
     },
   }).as("getProducts");
 };
+
+/** The /shop catalog is rendered on the server: read the seeded card price in EUR. */
+const readShopCardEur = () =>
+  cy
+    .contains("article", SHOP_CARD)
+    .invoke("text")
+    .then((text) => {
+      const match = text.match(/from € ([\d.]+)/);
+      expect(match, `EUR price on "${SHOP_CARD}"`).to.not.equal(null);
+      return Number(match![1]);
+    });
+
+const ronLabel = (eur: number, rate: number) => `from ${(eur * rate).toFixed(2)} lei`;
 
 const visitWithCurrency = (
   path: string,
@@ -136,32 +160,28 @@ describe("Monedă EUR / RON", () => {
 
   it("switch TopBar la RON — prețurile se reformatează pe shop, PDP, checkout", () => {
     mockExchangeRate();
-    mockCatalog();
 
     visitWithCurrency("/shop", "eur");
-    cy.wait(["@getExchangeRate", "@getBoxTypes", "@getProducts"]);
-
+    cy.wait("@getExchangeRate");
     currencySelect().should("have.value", "EUR");
-    cy.contains(`from € ${UNIT_WITH_TAX.toFixed(2)}`).should("be.visible");
 
-    currencySelect().select("RON");
-    currencySelect().should("have.value", "RON");
-    cy.contains(`from ${(UNIT_WITH_TAX * MOCK_RATE).toFixed(2)} lei`).should(
-      "be.visible",
-    );
+    readShopCardEur().then((eur) => {
+      currencySelect().select("RON");
+      currencySelect().should("have.value", "RON");
+      cy.contains("article", SHOP_CARD).should("contain.text", ronLabel(eur, MOCK_RATE));
+    });
 
-    cy.visit("/products/standard?itemNo=STD-001");
+    // The choice survives a full page load (INV-PREFS-PERSIST).
+    mockPdpCatalog();
+    cy.visit(`/products/${SEEDED_KEY}?itemNo=STD-001`);
     cy.wait(["@getExchangeRate", "@getBoxTypes", "@getProducts"]);
     currencySelect().should("have.value", "RON");
-    // PDP: unit × qty 100 × rate
-    cy.contains(`${(UNIT_WITH_TAX * 100 * MOCK_RATE).toFixed(2)} lei`).should(
-      "be.visible",
-    );
+    // PDP: (10 × 100 net + 21% VAT) × rate (INV-PDP-GROSS)
+    cy.contains(`${(1210 * MOCK_RATE).toFixed(2)} lei`).should("be.visible");
 
     cy.mockCheckoutApis();
     cy.visit("/checkout", {
       onBeforeLoad(win) {
-        win.localStorage.setItem(CURRENCY_STORAGE, "ron");
         win.localStorage.setItem(CART_STORAGE_KEY, seedRonCart());
       },
     });
@@ -173,52 +193,50 @@ describe("Monedă EUR / RON", () => {
 
   it("modul RON apelează /api/exchange-rate/eur-ron și aplică rate-ul", () => {
     mockExchangeRate(4);
-    mockCatalog();
 
     visitWithCurrency("/shop", "eur");
     cy.wait("@getExchangeRate");
-    cy.wait(["@getBoxTypes", "@getProducts"]);
 
-    currencySelect().select("RON");
-    cy.contains(`from ${(UNIT_WITH_TAX * 4).toFixed(2)} lei`).should(
-      "be.visible",
-    );
+    readShopCardEur().then((eur) => {
+      currencySelect().select("RON");
+      cy.contains("article", SHOP_CARD).should("contain.text", ronLabel(eur, 4));
+    });
   });
 
   it("eșec API curs de schimb — fallback grațios (sumă EUR + lei)", () => {
     mockExchangeRateFail();
-    mockCatalog();
 
     visitWithCurrency("/shop", "eur");
-    cy.wait(["@getExchangeRateFail", "@getBoxTypes", "@getProducts"]);
+    cy.wait("@getExchangeRateFail");
 
-    currencySelect().select("RON");
-    currencySelect().should("have.value", "RON");
-    cy.contains(`from ${UNIT_WITH_TAX.toFixed(2)} lei`).should("be.visible");
-    cy.contains(/from € /).should("not.exist");
+    readShopCardEur().then((eur) => {
+      currencySelect().select("RON");
+      currencySelect().should("have.value", "RON");
+      cy.contains("article", SHOP_CARD).should("contain.text", ronLabel(eur, 1));
+      cy.contains(/from € /).should("not.exist");
+    });
   });
 
   it("moneda persistă în localStorage după reload", () => {
     mockExchangeRate();
-    mockCatalog();
 
     visitWithCurrency("/shop", "eur");
-    cy.wait(["@getExchangeRate", "@getBoxTypes", "@getProducts"]);
+    cy.wait("@getExchangeRate");
 
-    currencySelect().select("RON");
-    cy.window().then((win) => {
-      expect(win.localStorage.getItem(CURRENCY_STORAGE)).to.eq("ron");
-    });
+    readShopCardEur().then((eur) => {
+      currencySelect().select("RON");
+      cy.window().then((win) => {
+        expect(win.localStorage.getItem(CURRENCY_STORAGE)).to.eq("ron");
+      });
 
-    cy.reload();
-    cy.wait(["@getExchangeRate", "@getBoxTypes", "@getProducts"]);
+      cy.reload();
+      cy.wait("@getExchangeRate");
 
-    currencySelect().should("have.value", "RON");
-    cy.contains(`from ${(UNIT_WITH_TAX * MOCK_RATE).toFixed(2)} lei`).should(
-      "be.visible",
-    );
-    cy.window().then((win) => {
-      expect(win.localStorage.getItem(CURRENCY_STORAGE)).to.eq("ron");
+      currencySelect().should("have.value", "RON");
+      cy.contains("article", SHOP_CARD).should("contain.text", ronLabel(eur, MOCK_RATE));
+      cy.window().then((win) => {
+        expect(win.localStorage.getItem(CURRENCY_STORAGE)).to.eq("ron");
+      });
     });
   });
 

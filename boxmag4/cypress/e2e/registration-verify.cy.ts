@@ -72,6 +72,9 @@ const fillRegistrationForm = (
 
   mockVatLookup(data.companyName);
 
+  // Dev mode (NEXT_PUBLIC_APP_ENV=development) prefills the company name, and a
+  // VAT lookup never overwrites user input: start from an empty field.
+  cy.get("#reg-company").clear();
   // Invalidate current VAT so the next valid value always triggers lookup
   cy.get("#reg-vat").clear().type("XX");
   cy.get("#reg-company").should("have.value", "");
@@ -133,6 +136,7 @@ describe("Registration page", () => {
       expect(body.vatNumber).to.eq(data.vatNumber);
       expect(body.companyName).to.eq(data.companyName);
       expect(body.acceptRegulations).to.eq(true);
+      expect(body.locale).to.eq("en");
     });
 
     assertRegistrationSuccessBanner(data.email);
@@ -233,6 +237,7 @@ describe("Registration page", () => {
   });
 
   it("fills company name from VAT lookup", () => {
+    cy.get("#reg-company").clear();
     cy.get("#reg-vat").clear().type("XX");
     cy.get("#reg-company").should("have.value", "");
     cy.get("#reg-vat").clear().type("RO2816464");
