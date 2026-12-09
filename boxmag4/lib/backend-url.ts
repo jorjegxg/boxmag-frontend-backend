@@ -12,13 +12,34 @@ function isProductionAppEnv(): boolean {
   return process.env.NODE_ENV === "production" || appEnv === "production";
 }
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * A localhost backend URL only works in a browser on the same machine. When the
+ * page itself was opened under another host (Tailscale name, LAN IP), point the
+ * API at that host instead, keeping the port. Public URLs are left untouched.
+ */
+function followPageHost(base: string): string {
+  if (typeof window === "undefined") return base;
+  const pageHost = window.location.hostname;
+  if (!pageHost || LOOPBACK_HOSTS.has(pageHost)) return base;
+  try {
+    const url = new URL(base);
+    if (!LOOPBACK_HOSTS.has(url.hostname)) return base;
+    url.hostname = pageHost;
+    return trimTrailingSlash(url.toString());
+  } catch {
+    return base;
+  }
+}
+
 /** Backend API origin for browser and server fetches. */
 export function getBackendBaseUrl(): string {
   const fromEnv =
     process.env.NEXT_PUBLIC_BACKEND_URL?.trim() ||
     process.env.BACKEND_PUBLIC_URL?.trim();
 
-  if (fromEnv) return trimTrailingSlash(fromEnv);
+  if (fromEnv) return followPageHost(trimTrailingSlash(fromEnv));
 
   if (isProductionAppEnv()) {
     throw new Error(
@@ -26,5 +47,5 @@ export function getBackendBaseUrl(): string {
     );
   }
 
-  return "http://localhost:3005";
+  return followPageHost("http://localhost:3005");
 }

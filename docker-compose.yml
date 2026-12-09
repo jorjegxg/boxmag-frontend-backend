@@ -121,6 +121,24 @@ services:
       retries: 3
       start_period: 60s
 
+  # Local-only mail catcher: every email the apps send lands here, nothing leaves
+  # the machine. Start with `docker compose --profile mail up -d mailpit`, read the
+  # inbox at http://localhost:8025. Never enable on the VPS.
+  mailpit:
+    profiles: ["mail"]
+    image: axllent/mailpit:v1.21.8
+    container_name: boxmag4-mailpit
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:1025:1025"
+      # Set MAILPIT_UI_BIND (e.g. a Tailscale IP) to open the inbox from another device.
+      - "${MAILPIT_UI_BIND:-127.0.0.1}:8025:8025"
+    environment:
+      # The apps always log in to SMTP; accept any user/password over plain SMTP.
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+
   autoheal:
     image: willfarrell/autoheal:1.2.0
     container_name: boxmag4-autoheal
