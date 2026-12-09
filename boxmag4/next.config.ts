@@ -31,6 +31,28 @@ const SECURITY_HEADERS = [
   },
 ];
 
+// Local MinIO may be published under a non-localhost host (e.g. a Tailscale IP);
+// let next/image load from whatever MINIO_PUBLIC_BASE_URL points at.
+function minioRemotePattern() {
+  const raw = envFromRoot("MINIO_PUBLIC_BASE_URL").trim();
+  if (!raw) return [];
+  try {
+    const url = new URL(raw);
+    const protocol = url.protocol.replace(":", "");
+    if (protocol !== "http" && protocol !== "https") return [];
+    return [
+      {
+        protocol: protocol as "http" | "https",
+        hostname: url.hostname,
+        ...(url.port ? { port: url.port } : {}),
+        pathname: "/**",
+      },
+    ];
+  } catch {
+    return [];
+  }
+}
+
 const nextConfig: NextConfig = {
   allowedDevOrigins: originsToDevHosts(allowedCorsOrigins),
   poweredByHeader: false,
@@ -89,6 +111,7 @@ const nextConfig: NextConfig = {
         hostname: "storage.boxmag.eu",
         pathname: "/**",
       },
+      ...minioRemotePattern(),
     ],
   },
   env: {
