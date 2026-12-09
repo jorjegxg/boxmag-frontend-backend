@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LANGUAGES } from "@/app/i18n/routing";
 import { PAGE_SEO, type PageSeoKey } from "../seo-pages";
+import ro from "@/app/i18n/locales/ro.json";
+import de from "@/app/i18n/locales/de.json";
 import { PAGE_TITLE_MAX, TITLE_BRAND_SUFFIX, productSeoTitle } from "../seo";
 
 describe("page titles fit Google's results", () => {
@@ -49,8 +51,22 @@ describe("productSeoTitle", () => {
     expect(productSeoTitle(name, "ro").length).toBeLessThanOrEqual(PAGE_TITLE_MAX);
   });
 
-  it("keeps the existing English and German format", () => {
+  it("adds the material in English and German", () => {
     expect(productSeoTitle("Pizza Box", "en")).toBe("Pizza Box — Corrugated Boxes");
-    expect(productSeoTitle("Pizza Box", "de")).toBe("Pizza Box — Wellpappkartons");
+    // "Karton" is the box, not the material.
+    expect(productSeoTitle("Pizzakartons", "de")).toBe("Pizzakartons aus Wellpappe");
+    expect(productSeoTitle("Versandtaschen aus Wellpappe", "de")).toBe(
+      "Versandtaschen aus Wellpappe",
+    );
+  });
+
+  it("gives every translated box type a title that fits next to the brand", () => {
+    for (const [language, messages] of [["ro", ro], ["de", de]] as const) {
+      for (const [key, name] of Object.entries(messages as Record<string, string>)) {
+        if (!key.startsWith("boxTypes.")) continue;
+        const title = productSeoTitle(name, language);
+        expect(title.length, `${language} ${key}: ${title}`).toBeLessThanOrEqual(PAGE_TITLE_MAX);
+      }
+    }
   });
 });

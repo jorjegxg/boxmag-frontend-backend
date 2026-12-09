@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { buildMetadata, productSeoTitle } from "@/lib/seo";
+import { buildMetadata, mentionsMaterial, productSeoTitle } from "@/lib/seo";
 import { getRequestLanguage, tServer } from "@/lib/i18n-server";
 import { withLocalePrefix } from "@/app/i18n/routing";
 import type { Language } from "@/app/i18n/translations";
@@ -118,13 +118,15 @@ function describeFull(
   language: Language,
 ): string {
   const sizes = products.length;
+  // "Versandtaschen aus Wellpappe aus Wellpappe" — skip the material if the name has it.
+  const named = mentionsMaterial(title, language);
 
   if (language === "ro") {
     const sizeText =
       sizes > 0
         ? `${sizes} ${sizes === 1 ? "dimensiune" : "dimensiuni"} pe stoc`
         : "dimensiuni pe stoc";
-    return `${title} din carton ondulat — ${sizeText}, prețuri pe praguri de la 100 buc. și livrare în toată Europa. Comandă online de la Boxmag.`;
+    return `${named ? title : `${title} din carton ondulat`} — ${sizeText}, prețuri pe praguri de la 100 buc. și livrare în toată Europa. Comandă online de la Boxmag.`;
   }
 
   if (language === "de") {
@@ -132,12 +134,12 @@ function describeFull(
       sizes > 0
         ? `${sizes} ${sizes === 1 ? "Lagergröße" : "Lagergrößen"}`
         : "Lagergrößen";
-    return `${title} aus Wellpappe — ${sizeText}, Staffelpreise ab 100 Stück und Lieferung in ganz Europa. Jetzt online bei Boxmag bestellen.`;
+    return `${named ? title : `${title} aus Wellpappe`} — ${sizeText}, Staffelpreise ab 100 Stück und Lieferung in ganz Europa. Jetzt online bei Boxmag bestellen.`;
   }
 
   const sizeText =
     sizes > 0 ? `${sizes} stock ${sizes === 1 ? "size" : "sizes"}` : "stock sizes";
-  return `${title} in corrugated cardboard — ${sizeText}, tiered pricing from 100 pcs and delivery across Europe. Order online from Boxmag.`;
+  return `${named ? title : `${title} in corrugated cardboard`} — ${sizeText}, tiered pricing from 100 pcs and delivery across Europe. Order online from Boxmag.`;
 }
 
 const FALLBACK_TEXT: Record<Language, { title: string; description: string }> = {

@@ -36,15 +36,21 @@ export const PAGE_TITLE_MAX = TITLE_MAX - TITLE_BRAND_SUFFIX.length;
 const MATERIAL_PATTERN: Record<Language, RegExp> = {
   en: /corrugated|cardboard/i,
   ro: /carton/i,
-  de: /wellpapp|karton/i,
+  // "Karton" alone is the box, not the material: "Pizzakartons" still needs it.
+  de: /wellpapp/i,
 };
+
+/** Whether a box type name already names the material ("Versandtaschen aus Wellpappe"). */
+export function mentionsMaterial(name: string, language: Language): boolean {
+  return MATERIAL_PATTERN[language].test(name);
+}
 
 const ADD_MATERIAL: Record<Language, (name: string) => string> = {
   en: (name) => `${name} — Corrugated Boxes`,
   // "Cutii pizza din carton ondulat" — not "… — cutii din carton ondulat",
   // which repeats "cutii" and calls an envelope a box.
   ro: (name) => `${name} din carton ondulat`,
-  de: (name) => `${name} — Wellpappkartons`,
+  de: (name) => `${name} aus Wellpappe`,
 };
 
 /**
@@ -54,7 +60,7 @@ const ADD_MATERIAL: Record<Language, (name: string) => string> = {
  */
 export function productSeoTitle(name: string, language: Language): string {
   const trimmed = name.trim().replace(/\s+/g, " ");
-  if (MATERIAL_PATTERN[language].test(trimmed)) return trimmed;
+  if (mentionsMaterial(trimmed, language)) return trimmed;
   const withMaterial = ADD_MATERIAL[language](trimmed);
   return withMaterial.length <= PAGE_TITLE_MAX ? withMaterial : trimmed;
 }
