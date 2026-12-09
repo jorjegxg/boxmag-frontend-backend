@@ -40,3 +40,13 @@ export function getMinOrderUnitPrice(prices: PriceTier[]): number {
 export function clampToMinOrderQty(qty: number): number {
   return Math.max(MIN_ORDER_QTY, Math.round(qty));
 }
+
+/**
+ * Gross total the way checkout and the backend compute it: VAT on the net
+ * total, rounded to cents. Multiplying a rounded per-unit gross price by the
+ * quantity drifts (100 × €1.22 = €122.00 vs €101.00 + €21.21 = €122.21).
+ */
+export function grossTotalFromNet(netTotal: number, taxPercent: number): number {
+  const vat = Math.round(netTotal * taxPercent) / 100;
+  return Math.round((netTotal + vat) * 100) / 100;
+}

@@ -691,8 +691,9 @@ export default function ContactUsPage() {
                 </button>
               </div>
               <p className="mt-1 text-xs text-gray-500">
-                Max file size: {MAX_ATTACHMENT_MB} MB per file (up to{" "}
-                {MAX_ATTACHMENTS} files)
+                {t("contact.attachmentLimits")
+                  .replace("{mb}", String(MAX_ATTACHMENT_MB))
+                  .replace("{count}", String(MAX_ATTACHMENTS))}
               </p>
             </div>
             <div>

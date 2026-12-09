@@ -15,6 +15,10 @@ import {
   sendPasswordResetEmail,
   sendVerificationEmail,
 } from "../services/email";
+import {
+  localizedFrontendUrl,
+  resolveAccountEmailLocale,
+} from "../services/account-email-locale";
 import { linkGuestOrdersToUser } from "../services/link-guest-orders";
 
 type RegisterPayload = {
@@ -26,6 +30,7 @@ type RegisterPayload = {
   vatNumber?: unknown;
   phone?: unknown;
   acceptRegulations?: unknown;
+  locale?: unknown;
 };
 
 type LoginPayload = {
@@ -435,14 +440,16 @@ authRouter.post("/register", async (req, res) => {
       ]
     );
 
+    const emailLocale = resolveAccountEmailLocale(toOptionalString(payload.locale));
     const verifyUrl =
-      `${env.frontendBaseUrl.replace(/\/$/, "")}/verify-email` +
+      localizedFrontendUrl("/verify-email", emailLocale) +
       `?token=${encodeURIComponent(verificationToken)}`;
 
     await sendVerificationEmail({
       to: normalizedEmail,
       verifyUrl,
       expiresMinutes,
+      locale: emailLocale,
     });
 
     res.status(201).json({
@@ -632,14 +639,18 @@ authRouter.post("/forgot-password", async (req, res) => {
       [resetTokenHash, resetExpiresAt, user.id]
     );
 
+    const emailLocale = resolveAccountEmailLocale(
+      toOptionalString((req.body as { locale?: unknown } | undefined)?.locale),
+    );
     const resetUrl =
-      `${env.frontendBaseUrl.replace(/\/$/, "")}/reset-password` +
+      localizedFrontendUrl("/reset-password", emailLocale) +
       `?token=${encodeURIComponent(resetToken)}`;
 
     await sendPasswordResetEmail({
       to: user.email,
       resetUrl,
       expiresMinutes,
+      locale: emailLocale,
     });
 
     res.status(200).json({ ok: true, exists: true });

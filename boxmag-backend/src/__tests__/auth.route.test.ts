@@ -323,6 +323,33 @@ describe("auth routes", () => {
     );
   });
 
+  it("sends the verification email in the customer's site language", async () => {
+    const { sendVerificationEmail } = await import("../services/email");
+    vi.mocked(sendVerificationEmail).mockClear();
+    executeMock
+      .mockResolvedValueOnce([[]])
+      .mockResolvedValueOnce([{ insertId: 2, affectedRows: 1 }]);
+
+    const response = await request(app).post("/api/auth/register").send({
+      email: "ro.user@example.com",
+      password: "Secret123!",
+      firstName: "Ana",
+      surname: "Pop",
+      companyName: "Acme SRL",
+      vatNumber: "RO12345678",
+      acceptRegulations: true,
+      locale: "ro",
+    });
+
+    expect(response.status).toBe(201);
+    expect(sendVerificationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        locale: "ro",
+        verifyUrl: expect.stringMatching(/\/ro\/verify-email\?token=/),
+      }),
+    );
+  });
+
   it("returns 409 when registering an email that already exists", async () => {
     executeMock.mockResolvedValueOnce([[{ id: 42 }]]);
 
@@ -472,6 +499,26 @@ describe("auth routes", () => {
     expect(executeMock).toHaveBeenCalledWith(
       expect.stringContaining("password_reset_token_hash"),
       expect.any(Array),
+    );
+  });
+
+  it("sends the reset link in the customer's site language", async () => {
+    const { sendPasswordResetEmail } = await import("../services/email");
+    vi.mocked(sendPasswordResetEmail).mockClear();
+    executeMock
+      .mockResolvedValueOnce([[{ id: 42, email: TEST_USER_EMAIL, is_active: 1 }]])
+      .mockResolvedValueOnce([{ affectedRows: 1 }]);
+
+    const response = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: TEST_USER_EMAIL, locale: "de" });
+
+    expect(response.status).toBe(200);
+    expect(sendPasswordResetEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        locale: "de",
+        resetUrl: expect.stringMatching(/\/de\/reset-password\?token=/),
+      }),
     );
   });
 

@@ -17,7 +17,7 @@ const inputClass =
   "w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-my-red focus:border-my-red";
 
 export default function ForgotPasswordPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [state, setState] = useState<ForgotState>("form");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: normalizedEmail }),
+          body: JSON.stringify({ email: normalizedEmail, locale: language }),
         },
       );
       const payload = (await response.json()) as {

@@ -701,7 +701,7 @@
   "business.errors.quantityPositive": "Die Menge muss mindestens 1 betragen.",
   "business.errors.messageRequired": "Nachricht ist erforderlich.",
   "business.errors.terms": "Sie müssen die Allgemeinen Geschäftsbedingungen akzeptieren.",
-  "productDemo.breadcrumbStore": "Boxmarket Verpackungsgroßhandel",
+  "productDemo.breadcrumbStore": "Boxmag Verpackungsgroßhandel",
   "productDemo.breadcrumbCategory": "Kartonagen und Schachteln",
   "productDemo.imageAria": "Produktbild",
   "productDemo.inStore": "Auf Lager",
@@ -856,6 +856,8 @@
   "attachment.open": "Anhang öffnen",
   "checkout.shipping.standardDelivery": "Standardlieferung",
   "checkout.shipping.expressDelivery": "Expresslieferung",
+  "checkout.shipping.standardEta": "Voraussichtlich 7-10 Tage",
+  "checkout.shipping.expressEta": "Voraussichtlich 2-4 Tage",
   "registration.acceptCheckbox": "Ich habe gelesen und akzeptiere die",
   "registration.ofOnlineStore": "des Online-Shops.",
   "registration.alreadyHaveAccount": "Haben Sie bereits ein Konto?",
@@ -1005,5 +1007,9 @@
   "checkoutSuccess.verifyFailed": "Die Zahlung konnte nicht überprüft werden.",
   "orderSummary.errors.vatFormat": "Ungültiges Format. Beispiele: RO12345678, RO 12345678, DE123456789",
   "business.errors.loadBoxes": "Kartontypen konnten nicht geladen werden. Bitte laden Sie die Seite neu.",
-  "header.searchFailed": "Suche fehlgeschlagen. Bitte versuchen Sie es erneut."
+  "header.searchFailed": "Suche fehlgeschlagen. Bitte versuchen Sie es erneut.",
+  "checkout.aria.increaseQuantityBy": "Menge um {count} erhöhen",
+  "contact.attachmentLimits": "Maximale Dateigröße: {mb} MB pro Datei (bis zu {count} Dateien)",
+  "trainingVideo.playAria": "Produktvideo abspielen",
+  "partners.ariaLabel": "Partner"
 }

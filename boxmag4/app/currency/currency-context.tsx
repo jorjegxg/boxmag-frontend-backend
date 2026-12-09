@@ -45,16 +45,19 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   const [rateFetchedAt, setRateFetchedAt] = useState<string | null>(null);
   const [isRateLoading, setIsRateLoading] = useState(false);
 
+  // Read the saved choice once; write only when the user changes it. A write
+  // effect keyed on `currency` would store the "eur" default before this read
+  // runs a second time (React Strict Mode), wiping the saved "ron".
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "eur" || saved === "ron") {
-      setCurrencyState(saved);
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === "eur" || saved === "ron") {
+        setCurrencyState(saved);
+      }
+    } catch {
+      // storage blocked: keep the default
     }
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, currency);
-  }, [currency]);
 
   const loadExchangeRate = useCallback(async () => {
     setIsRateLoading(true);
@@ -88,6 +91,11 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
 
   const setCurrency = useCallback((next: DisplayCurrency) => {
     setCurrencyState(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // storage blocked: the choice lasts until the next page load
+    }
   }, []);
 
   const value = useMemo<CurrencyContextType>(() => {

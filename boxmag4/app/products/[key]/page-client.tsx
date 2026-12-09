@@ -10,11 +10,18 @@ import { B2b } from "../../global/components/b2b";
 import { NewsletterSubscribe } from "../../global/components/newsletter-subscribe";
 import { useCartStore } from "../../stores/cart_store";
 import { MIN_ORDER_QTY } from "../../constants/order";
-import { getMinOrderUnitPrice, getShopPriceTiers } from "../../constants/price-tiers";
+import {
+  getMinOrderUnitPrice,
+  getShopPriceTiers,
+  grossTotalFromNet,
+} from "../../constants/price-tiers";
 import { getBackendBaseUrl } from "../../../lib/backend-url";
 import { FaCheck } from "react-icons/fa";
 import { normalizeImageUrl } from "@/app/utils/normalize-image-url";
 import type { PriceTier } from "../../types/product";
+
+const configuredTaxPercent = Number(process.env.NEXT_PUBLIC_TAX_PERCENT ?? "21");
+const TAX_PERCENT = Number.isFinite(configuredTaxPercent) ? configuredTaxPercent : 21;
 
 const imageRequestCache = new Set<string>();
 
@@ -215,9 +222,11 @@ function ProductByKeyPageContent({ initialTitle }: ProductByKeyClientProps) {
   }, [backendBaseUrl, keyParam, itemNoQuery]);
 
   const displayGrossPrice =
-    firstWithTax != null && Number.isFinite(firstWithTax)
-      ? formatPrice(firstWithTax * quantity)
-      : "—";
+    firstWithoutTax != null && Number.isFinite(firstWithoutTax)
+      ? formatPrice(grossTotalFromNet(firstWithoutTax * quantity, TAX_PERCENT))
+      : firstWithTax != null && Number.isFinite(firstWithTax)
+        ? formatPrice(firstWithTax * quantity)
+        : "—";
   const displayNetPrice =
     firstWithoutTax != null && Number.isFinite(firstWithoutTax)
       ? `${formatPrice(firstWithoutTax * quantity)} ${t("productDemo.withoutVat")}`

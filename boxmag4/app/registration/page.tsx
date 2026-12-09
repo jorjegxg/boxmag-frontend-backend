@@ -36,7 +36,7 @@ function normalizeVatNumber(value: string): string {
 const isDevelopment = isDevelopmentAppEnv();
 
 function RegistrationPageContent() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const searchParams = useSearchParams();
   const queryEmail = searchParams.get("email")?.trim() ?? "";
   const queryFirstName = searchParams.get("firstName")?.trim() ?? "";
@@ -263,6 +263,7 @@ function RegistrationPageContent() {
           vatNumber: normalizedVat,
           phone,
           acceptRegulations: true,
+          locale: language,
         }),
       });
 

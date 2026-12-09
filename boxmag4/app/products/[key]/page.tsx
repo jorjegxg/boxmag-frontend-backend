@@ -13,7 +13,10 @@ import { JsonLd } from "../../global/components/json-ld";
 import ProductByKeyClient from "./page-client";
 
 const FETCH_TIMEOUT_MS = 8_000;
-const REVALIDATE_SECONDS = 3600;
+// Admin edits (prices, new or hidden box types) go straight to the backend, so
+// nothing tells Next to refresh: keep the cached catalog short-lived, or the
+// page shows old prices / 404s a new type while the cart uses the fresh ones.
+const REVALIDATE_SECONDS = 60;
 
 type BoxTypeApi = {
   id: number;

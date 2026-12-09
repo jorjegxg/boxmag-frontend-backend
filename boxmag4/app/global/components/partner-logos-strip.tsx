@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useLanguage } from "../../i18n/language-context";
 
 const PARTNER_LOGOS = [
   {
@@ -37,10 +38,11 @@ const PARTNER_LOGOS = [
 }>;
 
 export function PartnerLogosStrip() {
+  const { t } = useLanguage();
   return (
     <section
       className="w-full border-y border-black/5 bg-white py-6 md:py-8"
-      aria-label="Parteneri"
+      aria-label={t("partners.ariaLabel")}
     >
       <div className="max-w-7xl mx-auto px-6 lg:px-20">
         <ul className="flex flex-wrap items-center justify-center gap-10 md:gap-16 lg:gap-20">

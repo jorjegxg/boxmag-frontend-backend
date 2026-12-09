@@ -701,7 +701,7 @@
   "business.errors.quantityPositive": "Cantitatea trebuie să fie cel puțin 1.",
   "business.errors.messageRequired": "Mesajul este obligatoriu.",
   "business.errors.terms": "Trebuie să accepți termenii și condițiile.",
-  "productDemo.breadcrumbStore": "Boxmarket Angro de Ambalaje",
+  "productDemo.breadcrumbStore": "Boxmag Angro de Ambalaje",
   "productDemo.breadcrumbCategory": "Cutii de carton și cutii",
   "productDemo.imageAria": "Imagine produs",
   "productDemo.inStore": "În magazin",
@@ -856,6 +856,8 @@
   "attachment.open": "Deschide atașamentul",
   "checkout.shipping.standardDelivery": "Livrare standard",
   "checkout.shipping.expressDelivery": "Livrare express",
+  "checkout.shipping.standardEta": "Estimat 7-10 zile",
+  "checkout.shipping.expressEta": "Estimat 2-4 zile",
   "registration.acceptCheckbox": "Am citit și accept",
   "registration.ofOnlineStore": "ale Magazinului Online.",
   "registration.alreadyHaveAccount": "Ai deja un cont?",
@@ -1014,5 +1016,9 @@
   "checkoutSuccess.verifyFailed": "Verificarea plății a eșuat.",
   "orderSummary.errors.vatFormat": "Format invalid. Exemple: RO12345678, RO 12345678, DE123456789",
   "business.errors.loadBoxes": "Nu am putut încărca tipurile de cutii. Te rugăm să reîncarci pagina.",
-  "header.searchFailed": "Căutarea a eșuat. Te rugăm să încerci din nou."
+  "header.searchFailed": "Căutarea a eșuat. Te rugăm să încerci din nou.",
+  "checkout.aria.increaseQuantityBy": "Crește cantitatea cu {count}",
+  "contact.attachmentLimits": "Dimensiune maximă: {mb} MB per fișier (cel mult {count} fișiere)",
+  "trainingVideo.playAria": "Redă videoclipul de prezentare a produsului",
+  "partners.ariaLabel": "Parteneri"
 }

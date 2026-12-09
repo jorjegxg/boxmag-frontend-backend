@@ -9,19 +9,32 @@ import type { Language } from "../../i18n/translations";
 import type { DisplayCurrency } from "../../../lib/format-price";
 import { SHIPPING_TO_COUNTRY_CODES } from "../../../lib/vat-countries";
 
+const SHIPPING_TO_STORAGE_KEY = "boxmag.shippingTo";
+
 export function TopBar() {
   const { language, setLanguage, t } = useLanguage();
   const { currency, setCurrency } = useCurrency();
-  const [shippingTo, setShippingTo] = useState("RO");
+  const [shippingTo, setShippingToState] = useState("RO");
 
+  // Read once, write only on change (see CurrencyProvider): a write effect
+  // would store the "RO" default over the saved country under Strict Mode.
   useEffect(() => {
-    const savedShipping = localStorage.getItem("boxmag.shippingTo");
-    if (savedShipping) setShippingTo(savedShipping);
+    try {
+      const savedShipping = localStorage.getItem(SHIPPING_TO_STORAGE_KEY);
+      if (savedShipping) setShippingToState(savedShipping);
+    } catch {
+      // storage blocked: keep the default
+    }
   }, []);
 
-  useEffect(() => {
-    localStorage.setItem("boxmag.shippingTo", shippingTo);
-  }, [shippingTo]);
+  const setShippingTo = (next: string) => {
+    setShippingToState(next);
+    try {
+      localStorage.setItem(SHIPPING_TO_STORAGE_KEY, next);
+    } catch {
+      // storage blocked: the choice lasts until the next page load
+    }
+  };
 
   return (
     <div className="w-full border-b border-my-light-gray bg-white text-s text-black">

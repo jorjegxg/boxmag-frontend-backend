@@ -108,6 +108,16 @@ function SummaryRow({
   );
 }
 
+/**
+ * VAT lookup fills an address field only while it is empty. What the customer
+ * typed is kept exactly as typed: the lookup can finish mid-typing, and
+ * trimming then would eat the space just typed ("Str. Manuala 99" → "Str. Manuala99").
+ */
+function keepTypedOrFill(typed: string, fromLookup: string | null | undefined): string {
+  if (typed.trim()) return typed;
+  return fromLookup?.trim() || typed;
+}
+
 export default function OrderSummaryPage() {
   const { t } = useLanguage();
   const router = useRouter();
@@ -296,7 +306,7 @@ export default function OrderSummaryPage() {
           }
           setVatNumber((prev) => prev || profileVat);
           if (profileCompany) {
-            setCompanyName((prev) => prev.trim() || profileCompany);
+            setCompanyName((prev) => keepTypedOrFill(prev, profileCompany));
           }
           const profilePhone = String(profilePayload.data?.phone ?? "").trim();
           if (profilePhone) {
@@ -315,7 +325,7 @@ export default function OrderSummaryPage() {
           );
           const addressPhone = String(defaultAddress.phone ?? "").trim();
           if (addressPhone) {
-            setPhone((prev) => prev.trim() || addressPhone);
+            setPhone((prev) => keepTypedOrFill(prev, addressPhone));
           }
         }
       } catch (error) {
@@ -415,9 +425,9 @@ export default function OrderSummaryPage() {
               .join(", ");
             const lookupCountry = lookupFields.country?.trim().toUpperCase() ?? "";
 
-            setAddress((prev) => prev.trim() || addressFromLookup || prev);
-            setPostcode((prev) => prev.trim() || lookupFields.postcode?.trim() || prev);
-            setCity((prev) => prev.trim() || lookupFields.city?.trim() || prev);
+            setAddress((prev) => keepTypedOrFill(prev, addressFromLookup));
+            setPostcode((prev) => keepTypedOrFill(prev, lookupFields.postcode));
+            setCity((prev) => keepTypedOrFill(prev, lookupFields.city));
             setCountry((prev) => {
               if (prev.trim()) return prev;
               if (lookupCountry && EUROPEAN_COUNTRY_CODES.has(lookupCountry)) {
@@ -442,9 +452,9 @@ export default function OrderSummaryPage() {
             .join(", ");
           const lookupCountry = lookupFields.country?.trim().toUpperCase() ?? "";
 
-          setAddress((prev) => prev.trim() || addressFromLookup || prev);
-          setPostcode((prev) => prev.trim() || lookupFields.postcode?.trim() || prev);
-          setCity((prev) => prev.trim() || lookupFields.city?.trim() || prev);
+          setAddress((prev) => keepTypedOrFill(prev, addressFromLookup));
+          setPostcode((prev) => keepTypedOrFill(prev, lookupFields.postcode));
+          setCity((prev) => keepTypedOrFill(prev, lookupFields.city));
           setCountry((prev) => {
             if (prev.trim()) return prev;
             if (lookupCountry && EUROPEAN_COUNTRY_CODES.has(lookupCountry)) {

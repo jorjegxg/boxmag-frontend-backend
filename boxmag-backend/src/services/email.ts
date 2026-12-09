@@ -3,6 +3,10 @@ import type Mail from "nodemailer/lib/mailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import { env } from "../config/env";
 import type { CartLineItem } from "../utils/cart-items";
+import {
+  type AccountEmailLocale,
+  resolveAccountEmailLocale,
+} from "./account-email-locale";
 import { getObjectBufferFromMinio } from "./minio";
 import {
   buildNewsletterOneClickUnsubscribeUrl,
@@ -637,43 +641,95 @@ export async function sendNewsletterWelcomeEmail(params: {
   });
 }
 
+const verificationEmailCopy: Record<
+  AccountEmailLocale,
+  {
+    subject: string;
+    title: string;
+    thanks: string;
+    instruction: string;
+    textInstruction: string;
+    textUrlHint: string;
+    button: string;
+    expires: (minutes: string) => string;
+    ignore: string;
+  }
+> = {
+  en: {
+    subject: "Welcome to Boxmag - Validate your email",
+    title: "Welcome to Boxmag",
+    thanks: "Thanks for creating your account.",
+    instruction: "Click the button below to validate your email and activate your account.",
+    textInstruction: "Open this email and click the Validate email button to activate your account.",
+    textUrlHint: "If the button is not available, copy and paste this URL into your browser:",
+    button: "Validate email",
+    expires: (minutes) => `This verification expires in ${minutes} minutes.`,
+    ignore: "If you did not create this account, you can safely ignore this email.",
+  },
+  ro: {
+    subject: "Bine ai venit la Boxmag - Confirmă adresa de email",
+    title: "Bine ai venit la Boxmag",
+    thanks: "Îți mulțumim că ți-ai creat un cont.",
+    instruction: "Apasă butonul de mai jos ca să confirmi adresa de email și să îți activezi contul.",
+    textInstruction: "Apasă butonul Confirmă emailul din acest mesaj ca să îți activezi contul.",
+    textUrlHint: "Dacă butonul nu apare, copiază acest link în browser:",
+    button: "Confirmă emailul",
+    expires: (minutes) => `Linkul de confirmare expiră în ${minutes} minute.`,
+    ignore: "Dacă nu tu ai creat acest cont, poți ignora acest email.",
+  },
+  de: {
+    subject: "Willkommen bei Boxmag - Bestätige deine E-Mail-Adresse",
+    title: "Willkommen bei Boxmag",
+    thanks: "Danke, dass du ein Konto erstellt hast.",
+    instruction: "Klicke auf die Schaltfläche unten, um deine E-Mail-Adresse zu bestätigen und dein Konto zu aktivieren.",
+    textInstruction: "Klicke in dieser E-Mail auf „E-Mail bestätigen“, um dein Konto zu aktivieren.",
+    textUrlHint: "Falls die Schaltfläche nicht angezeigt wird, kopiere diesen Link in deinen Browser:",
+    button: "E-Mail bestätigen",
+    expires: (minutes) => `Dieser Bestätigungslink läuft in ${minutes} Minuten ab.`,
+    ignore: "Falls du dieses Konto nicht erstellt hast, kannst du diese E-Mail ignorieren.",
+  },
+};
+
 export async function sendVerificationEmail(params: {
   to: string;
   verifyUrl: string;
   expiresMinutes: number;
+  locale?: string | null;
 }): Promise<void> {
+  const copy = verificationEmailCopy[resolveAccountEmailLocale(params.locale)];
+  const minutes = String(params.expiresMinutes);
   await transporter.sendMail({
     from: env.emailFrom,
     to: params.to,
-    subject: "Welcome to Boxmag - Validate your email",
+    subject: copy.subject,
     text: [
-      "Welcome to Boxmag!",
+      `${copy.title}!`,
       "",
-      "Thanks for creating an account.",
-      "Open this email and click the Validate email button to activate your account.",
+      copy.thanks,
+      copy.textInstruction,
       "",
-      `If the button is not available, copy and paste this URL into your browser:`,
+      copy.textUrlHint,
       params.verifyUrl,
       "",
-      `This verification expires in ${params.expiresMinutes} minutes.`,
+      copy.expires(minutes),
       "",
-      "If you did not create this account, you can ignore this email.",
+      copy.ignore,
     ].join("\n"),
     html: `
       <div style="margin:0;background:#f5f7fb;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#111827;">
         <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;">
           <tr>
             <td style="background:#ef6b56;padding:18px 24px;">
-              <h1 style="margin:0;font-size:20px;line-height:1.3;color:#ffffff;font-weight:700;">Welcome to Boxmag</h1>
+              <h1 style="margin:0;font-size:20px;line-height:1.3;color:#ffffff;font-weight:700;">${copy.title}</h1>
             </td>
           </tr>
           <tr>
             <td style="padding:24px;">
               <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#374151;">
-                Thanks for creating your account.
+                ${copy.thanks}
               </p>
               <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#374151;">
-                Click the button below to validate your email and activate your account.
+                ${copy.instruction}
               </p>
 
               <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
@@ -683,18 +739,18 @@ export async function sendVerificationEmail(params: {
                       href="${params.verifyUrl}"
                       style="display:inline-block;padding:12px 20px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;"
                     >
-                      Validate email
+                      ${copy.button}
                     </a>
                   </td>
                 </tr>
               </table>
 
               <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#6b7280;">
-                This verification expires in <strong>${params.expiresMinutes} minutes</strong>.
+                ${copy.expires(`<strong>${minutes}</strong>`)}
               </p>
 
               <p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#6b7280;">
-                If you did not create this account, you can safely ignore this email.
+                ${copy.ignore}
               </p>
             </td>
           </tr>
@@ -704,41 +760,93 @@ export async function sendVerificationEmail(params: {
   });
 }
 
+const passwordResetEmailCopy: Record<
+  AccountEmailLocale,
+  {
+    subject: string;
+    title: string;
+    received: string;
+    instruction: string;
+    textInstruction: string;
+    button: string;
+    cantClick: string;
+    expires: (minutes: string) => string;
+    ignore: string;
+  }
+> = {
+  en: {
+    subject: "Reset your Boxmag password",
+    title: "Reset your password",
+    received: "We received a request to reset the password for your Boxmag account.",
+    instruction: "Click the button below to choose a new password.",
+    textInstruction: "Open this link to choose a new password:",
+    button: "Reset my password",
+    cantClick: "Can't click the button?",
+    expires: (minutes) => `This link expires in ${minutes} minutes.`,
+    ignore: "If you did not request a password reset, you can safely ignore this email.",
+  },
+  ro: {
+    subject: "Resetează parola contului Boxmag",
+    title: "Resetează parola",
+    received: "Am primit o cerere de resetare a parolei pentru contul tău Boxmag.",
+    instruction: "Apasă butonul de mai jos ca să alegi o parolă nouă.",
+    textInstruction: "Deschide acest link ca să alegi o parolă nouă:",
+    button: "Resetează parola",
+    cantClick: "Butonul nu funcționează?",
+    expires: (minutes) => `Linkul expiră în ${minutes} minute.`,
+    ignore: "Dacă nu tu ai cerut resetarea parolei, poți ignora acest email.",
+  },
+  de: {
+    subject: "Setze dein Boxmag-Passwort zurück",
+    title: "Passwort zurücksetzen",
+    received: "Wir haben eine Anfrage zum Zurücksetzen des Passworts für dein Boxmag-Konto erhalten.",
+    instruction: "Klicke auf die Schaltfläche unten, um ein neues Passwort zu wählen.",
+    textInstruction: "Öffne diesen Link, um ein neues Passwort zu wählen:",
+    button: "Passwort zurücksetzen",
+    cantClick: "Schaltfläche funktioniert nicht?",
+    expires: (minutes) => `Dieser Link läuft in ${minutes} Minuten ab.`,
+    ignore: "Falls du kein neues Passwort angefordert hast, kannst du diese E-Mail ignorieren.",
+  },
+};
+
 export async function sendPasswordResetEmail(params: {
   to: string;
   resetUrl: string;
   expiresMinutes: number;
+  locale?: string | null;
 }): Promise<void> {
+  const copy = passwordResetEmailCopy[resolveAccountEmailLocale(params.locale)];
+  const minutes = String(params.expiresMinutes);
   await transporter.sendMail({
     from: env.emailFrom,
     to: params.to,
-    subject: "Reset your Boxmag password",
+    subject: copy.subject,
     text: [
-      "Reset your Boxmag password",
+      copy.subject,
       "",
-      "We received a request to reset your password.",
-      "Open this link to choose a new password:",
+      copy.received,
+      copy.textInstruction,
       params.resetUrl,
       "",
-      `This link expires in ${params.expiresMinutes} minutes.`,
+      copy.expires(minutes),
       "",
-      "If you did not request a password reset, you can ignore this email.",
+      copy.ignore,
     ].join("\n"),
     html: `
       <div style="margin:0;background:#f5f7fb;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#111827;">
         <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;">
           <tr>
             <td style="background:#ef6b56;padding:18px 24px;">
-              <h1 style="margin:0;font-size:20px;line-height:1.3;color:#ffffff;font-weight:700;">Reset your password</h1>
+              <h1 style="margin:0;font-size:20px;line-height:1.3;color:#ffffff;font-weight:700;">${copy.title}</h1>
             </td>
           </tr>
           <tr>
             <td style="padding:24px;">
               <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#374151;">
-                We received a request to reset the password for your Boxmag account.
+                ${copy.received}
               </p>
               <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#374151;">
-                Click the button below to choose a new password.
+                ${copy.instruction}
               </p>
 
               <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
@@ -748,19 +856,19 @@ export async function sendPasswordResetEmail(params: {
                       href="${params.resetUrl}"
                       style="display:inline-block;padding:12px 20px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;"
                     >
-                      Reset my password
+                      ${copy.button}
                     </a>
                   </td>
                 </tr>
               </table>
 
               <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#6b7280;">
-                This link expires in <strong>${params.expiresMinutes} minutes</strong>.
+                ${copy.expires(`<strong>${minutes}</strong>`)}
               </p>
 
               <div style="margin:14px 0 0;padding:12px;border:1px dashed #d1d5db;border-radius:10px;background:#fafafa;">
                 <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:0.02em;color:#6b7280;text-transform:uppercase;">
-                  Can't click the button?
+                  ${copy.cantClick}
                 </p>
                 <p style="margin:0;word-break:break-all;font-size:13px;line-height:1.5;">
                   <a href="${params.resetUrl}" style="color:#ef6b56;text-decoration:underline;">
@@ -770,7 +878,7 @@ export async function sendPasswordResetEmail(params: {
               </div>
 
               <p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#6b7280;">
-                If you did not request a password reset, you can safely ignore this email.
+                ${copy.ignore}
               </p>
             </td>
           </tr>

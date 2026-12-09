@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useLanguage } from "../../i18n/language-context";
 
 const DEFAULT_VIDEO_SRC =
   "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
@@ -30,6 +31,7 @@ export function TrainingProductVideoSection({
   videoSrc = DEFAULT_VIDEO_SRC,
   posterSrc = "/placeholders/box.png",
 }: TrainingProductVideoSectionProps = {}) {
+  const { t } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -75,7 +77,7 @@ export function TrainingProductVideoSection({
                 type="button"
                 onClick={handlePlay}
                 className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors focus:outline-none focus:ring-2 focus:ring-white/50 rounded-3xl"
-                aria-label="Play training product video"
+                aria-label={t("trainingVideo.playAria")}
               >
                 <span className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-my-yellow flex items-center justify-center shadow-lg hover:scale-105 transition-transform pointer-events-none">
                   <span className="w-0 h-0 border-t-[12px] border-b-[12px] border-l-[20px] border-t-transparent border-b-transparent border-l-white ml-1" />

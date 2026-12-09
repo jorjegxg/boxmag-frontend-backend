@@ -105,6 +105,27 @@ const FALLBACK_SHIPPING_METHODS: ShippingMethodOption[] = [
   },
 ];
 
+const DEFAULT_SHIPPING_ETA: Record<"standard" | "express", string> = {
+  standard: "Estimated 7-10 days",
+  express: "Estimated 2-4 days",
+};
+
+/**
+ * The seeded ETA is English-only, so it is shown in the active language. An
+ * ETA the admin changed is shown as typed.
+ */
+function translatedDefaultEta(
+  method: ShippingMethodOption,
+  key: "standard" | "express",
+  t: (key: string) => string,
+): string {
+  const eta = method.etaText.trim();
+  if (!eta || eta.toLowerCase() === DEFAULT_SHIPPING_ETA[key].toLowerCase()) {
+    return t(`checkout.shipping.${key}Eta`);
+  }
+  return method.etaText;
+}
+
 function getShippingMethodDisplay(
   method: ShippingMethodOption,
   t: (key: string) => string,
@@ -118,13 +139,13 @@ function getShippingMethodDisplay(
   if (method.key === "standard") {
     return {
       name: t("checkout.shipping.standardDelivery"),
-      etaText: method.etaText || t("checkout.standardEta"),
+      etaText: translatedDefaultEta(method, "standard", t),
     };
   }
   if (method.key === "express") {
     return {
       name: t("checkout.shipping.expressDelivery"),
-      etaText: method.etaText || t("checkout.expressEta"),
+      etaText: translatedDefaultEta(method, "express", t),
     };
   }
   return { name: method.name, etaText: method.etaText };
@@ -1098,6 +1119,7 @@ function CheckoutCartQuantityInput({
   onCommit,
   decreaseAriaLabel,
   increaseAriaLabel,
+  increaseByMinAriaLabel,
   onDecrease,
   onIncrease,
   onIncreaseByMin,
@@ -1106,6 +1128,7 @@ function CheckoutCartQuantityInput({
   onCommit: (quantity: number) => void;
   decreaseAriaLabel: string;
   increaseAriaLabel: string;
+  increaseByMinAriaLabel: string;
   onDecrease: () => void;
   onIncrease: () => void;
   onIncreaseByMin: () => void;
@@ -1170,7 +1193,7 @@ function CheckoutCartQuantityInput({
         type="button"
         onClick={onIncreaseByMin}
         className="h-8 rounded border border-gray-300 px-2 text-xs font-semibold leading-none hover:bg-gray-50"
-        aria-label="Increase quantity by 100"
+        aria-label={increaseByMinAriaLabel}
       >
         + 100
       </button>
@@ -1342,6 +1365,10 @@ function CheckoutProductDetails({
                 quantity={item.quantity}
                 decreaseAriaLabel={t("checkout.aria.decreaseQuantity")}
                 increaseAriaLabel={t("checkout.aria.increaseQuantity")}
+                increaseByMinAriaLabel={t("checkout.aria.increaseQuantityBy").replace(
+                  "{count}",
+                  String(MIN_ORDER_QTY),
+                )}
                 onCommit={(nextQuantity) =>
                   setCartItemQuantity(item.itemNo, nextQuantity)
                 }
